@@ -1,0 +1,366 @@
+import { useState, useEffect } from 'react'
+import { FileText, Inbox, Share2, Terminal, ListChecks } from 'lucide-react'
+import {
+  id,
+  type Command,
+  type State,
+  type Task,
+  type Preview,
+} from './localApi'
+
+export const labels: Record<string, string> = {
+  queued: '排队中',
+  running: '运行中',
+  waiting: '等待审批',
+  unknown: '待核对',
+  conflict: '回执冲突',
+  completed: '已完成',
+  cancelled: '已取消',
+  failed: '失败',
+  pending: '待处理',
+  approved: '已批准',
+  rejected: '已拒绝',
+  consumed: '已使用',
+  expired: '已过期',
+  cancel_requested: '取消请求已发出',
+  shared: '已分享',
+  revoked: '已撤销',
+}
+export type Context = {
+  data: State
+  send: (c: Command) => Promise<Preview | undefined>
+  online: boolean
+}
+export function Sources({ data, keys }: { data: State; keys: string[] }) {
+  return (
+    <div className="sources">
+      {keys.map((k) => (
+        <details key={k}>
+          <summary>
+            <FileText />
+            来源 {k} · 只读摘要
+          </summary>
+          <p>{data.sources[k]}</p>
+        </details>
+      ))}
+    </div>
+  )
+}
+function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
+  const { data, send, online } = ctx
+  const [prompt, ask] = useState<{
+    title: string
+    cmd: Command
+    preview?: Preview
+  }>()
+  const key = t.task_id,
+    a = t.approval
+  const cancel = t.cancel_requested && t.state !== 'cancelled'
+  const message = data.messages.find((m) => m.task === key)!
+  function confirm(
+    title: string,
+    action: string,
+    extra = {},
+    preview?: Preview,
+  ) {
+    ask({ title, cmd: { action, op: id(), ...extra }, preview })
+  }
+  async function preview() {
+    const v = await send({ action: 'preview', task: key, op: id() })
+    if (v)
+      confirm(
+        '分享给合成 B · 仅以下版本 · 有效 24 小时',
+        'share',
+        { task: key, preview: v.preview_id },
+        v,
+      )
+  }
+  useEffect(() => {
+    if (prompt && data.receipts.some((r) => r.op === prompt.cmd.op))
+      ask(undefined)
+  }, [data, prompt])
+  async function submit() {
+    if (!prompt) return
+    const cmd = prompt.cmd
+    if (cmd.action === 'share' || cmd.action === 'approve')
+      cmd.expires ??= data.now + (cmd.action === 'share' ? 86400 : 300)
+    if (await send(cmd)) ask(undefined)
+  }
+  return (
+    <article className="sheet">
+      <div className="between">
+        <small>p1 · 资料研究员 e1</small>
+        <span
+          className="badge"
+          data-status={t.state === 'waiting' ? 'waiting_approval' : t.state}
+        >
+          {labels[t.state]}
+        </span>
+      </div>
+      <h2>{message.text}</h2>
+      <code>任务 {key}</code>
+      <p>
+        <button onClick={back}>回到对话</button>
+      </p>
+      {a && (
+        <div className="paper">
+          <h3>额外授权 · {labels[a.status]}</h3>
+          <p>
+            合成设备 {a.device} · {a.action} · {a.scope} · 批准后有效 5 分钟
+          </p>
+          {a.status === 'pending' &&
+            !t.cancel_requested &&
+            t.state === 'waiting' && (
+              <>
+                <button
+                  disabled={!online}
+                  onClick={() =>
+                    confirm('批准本次合成写入', 'approve', {
+                      task: key,
+                      request: a.request_id,
+                    })
+                  }
+                >
+                  批准
+                </button>
+                <button
+                  disabled={!online}
+                  onClick={() =>
+                    confirm('拒绝写入并停止任务', 'reject', {
+                      task: key,
+                      request: a.request_id,
+                    })
+                  }
+                >
+                  拒绝
+                </button>
+              </>
+            )}
+        </div>
+      )}
+      {cancel ? (
+        <p>取消请求已发出，等待终态回执</p>
+      ) : (
+        ['queued', 'running', 'waiting', 'unknown'].includes(t.state) && (
+          <button
+            disabled={!online}
+            onClick={() =>
+              confirm('取消当前任务，保留已执行记录', 'cancel', { task: key })
+            }
+          >
+            取消任务
+          </button>
+        )
+      )}
+      {t.detail && <p>{t.detail}</p>}
+      {t.artifact ? (
+        <>
+          <div className="paper">
+            <h3>
+              {t.artifact.title} · v{t.artifact.version}
+            </h3>
+            <p>{t.artifact.body}</p>
+            <Sources data={data} keys={t.sources} />
+          </div>
+          <button disabled={!online} onClick={preview}>
+            <Share2 />
+            预览分享
+          </button>
+          {data.shares
+            .filter((s) => s.task === key)
+            .map((s) => (
+              <div key={s.id} className="paper">
+                <small>
+                  合成 B · v{s.version} · {s.id.slice(0, 8)}
+                </small>
+                <a href={'/?share=' + s.id} target="_blank" rel="noopener">
+                  打开 B 的分享页
+                </a>
+                {s.revoked ? (
+                  '已撤销'
+                ) : s.expires <= data.now ? (
+                  '已过期'
+                ) : (
+                  <button
+                    disabled={!online}
+                    onClick={() =>
+                      confirm(
+                        '撤销合成 B 的分享 · ' + s.id.slice(0, 8),
+                        'unshare',
+                        { share: s.id },
+                      )
+                    }
+                  >
+                    撤销分享
+                  </button>
+                )}
+              </div>
+            ))}
+        </>
+      ) : (
+        t.state === 'completed' && <p>成果待核对</p>
+      )}
+      {prompt && (
+        <div className="paper" role="group" aria-label="操作确认">
+          <h3>{prompt.title}</h3>
+          <small>{key}</small>
+          {prompt.preview && (
+            <>
+              <h2>
+                {prompt.preview.title} · v{prompt.preview.version}
+              </h2>
+              <p>{prompt.preview.body}</p>
+            </>
+          )}
+          <div>
+            <button onClick={() => ask(undefined)}>返回</button>
+            <button disabled={!online} className="primary" onClick={submit}>
+              确认
+              {
+                (
+                  {
+                    approve: '批准',
+                    reject: '拒绝',
+                    cancel: '取消',
+                    share: '分享',
+                    unshare: '撤销',
+                  } as Record<string, string>
+                )[prompt.cmd.action]
+              }
+            </button>
+          </div>
+        </div>
+      )}
+      <details>
+        <summary>
+          <Terminal />
+          运行与回执
+        </summary>
+        <code>
+          操作 {message.op} · 运行 {t.run_id} · seq {t.seq}
+        </code>
+        <p>
+          执行 {t.calls} 次 · 合成写入 {t.writes} 次
+        </p>
+        {t.result && <code>{t.result}</code>}
+        {data.receipts
+          .filter(
+            (r) =>
+              r.target === key ||
+              r.target === a?.request_id ||
+              data.shares.some((s) => s.task === key && s.id === r.target),
+          )
+          .map((r) => (
+            <p key={r.op}>
+              {r.action} · {labels[r.outcome] || r.outcome} ·{' '}
+              <code>{r.op}</code>
+            </p>
+          ))}
+      </details>
+    </article>
+  )
+}
+
+export function Work({
+  ctx,
+  selected,
+  select,
+  back,
+  notifications = false,
+}: {
+  ctx: Context
+  selected: string
+  select: (key: string) => void
+  back: (key: string) => void
+  notifications?: boolean
+}) {
+  const [sharing, filter] = useState(false)
+  const list = ctx.data.tasks
+    .filter((t) =>
+      notifications
+        ? t.state === 'waiting' && !t.cancel_requested
+        : !sharing || t.artifact,
+    )
+    .reverse()
+  const t =
+    list.find((t) => t.task_id === selected) ||
+    (!selected ? list[0] : undefined)
+  return (
+    <div className="column">
+      {!notifications && (
+        <div className="worktabs">
+          <button
+            aria-pressed={!sharing}
+            onClick={() => {
+              filter(false)
+              select('')
+            }}
+          >
+            <ListChecks />
+            任务与成果
+          </button>
+          <button
+            aria-pressed={sharing}
+            onClick={() => {
+              filter(true)
+              select('')
+            }}
+          >
+            <Share2 />
+            分享与撤销
+          </button>
+        </div>
+      )}
+      <div className="scroll">
+        <div className="reading">
+          {!list.length ? (
+            <div className="sheet empty">
+              <Inbox />
+              <h3 className="justify-center">
+                {notifications
+                  ? '暂无待处理事项'
+                  : sharing
+                    ? '暂无可分享的成果'
+                    : '暂无任务'}
+              </h3>
+            </div>
+          ) : (
+            <>
+              <div className="sheet">
+                <h3>
+                  交互研究 · p1 <small>{list.length} 项</small>
+                </h3>
+                {list.map((item) => (
+                  <button
+                    className="local-row"
+                    key={item.task_id}
+                    aria-pressed={item === t}
+                    onClick={() => select(item.task_id)}
+                  >
+                    <span>
+                      {ctx.data.messages
+                        .find((m) => m.task === item.task_id)
+                        ?.text.slice(0, 32)}{' '}
+                      · {item.task_id.slice(0, 6)}
+                    </span>
+                    <span className="shrink-0">{labels[item.state]}</span>
+                  </button>
+                ))}
+              </div>
+              {t ? (
+                <Detail
+                  key={t.task_id}
+                  ctx={ctx}
+                  t={t}
+                  back={() => back(t.task_id)}
+                />
+              ) : (
+                <p>任务不可用</p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

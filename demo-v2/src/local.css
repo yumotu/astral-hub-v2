@@ -1,0 +1,53 @@
+.local .switch a[aria-current='true'] {
+  background: white;
+  box-shadow: 0 1px 3px #26241217;
+}
+.local .drawer {
+  max-width: 510px;
+  display: flex;
+  flex-direction: column;
+}
+.local .drawer > .column {
+  flex: none;
+}
+.local .drawer .scroll {
+  padding: 10px 0;
+  overflow: visible;
+}
+.local .phone .composer {
+  padding: 8px 12px 14px;
+}
+.local .phone .chatflow {
+  padding: 16px;
+}
+.local .phone .writebox {
+  padding: 10px 12px 6px;
+}
+.local .phone .welcome h2 {
+  font-size: 21px;
+}
+.local .phone .bubble {
+  font-size: 14px;
+}
+.local .local-row {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 10px;
+  text-align: left;
+}
+.local-alert {
+  background: #fff0da;
+  text-align: center;
+  padding: 6px;
+  color: #804800;
+  max-height: 20vh;
+  overflow: auto;
+}
+.local button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.local .drawer .worktabs {
+  flex-wrap: wrap;
+}

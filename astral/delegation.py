@@ -183,22 +183,25 @@ class Project:
             return self._task(db, row[0]) if row else None
 
     def confirm(self, action, operation_id, intent: Intent) -> Snapshot:
-        encoded = intent.encode()
         with self.store._transaction(write=True) as db:
-            key, row = self._operation(db, action, operation_id)
-            if row:
-                current = self._task(db, row[0])
-                if encoded != row[1]:
-                    raise IntentConflict(current)
-                return current
-            task, run = uuid4().hex, uuid4().hex
-            db.execute("INSERT INTO operations VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       (*key, encoded, task))
-            db.execute("INSERT INTO tasks VALUES (?, ?)", (task, intent.expert))
-            db.execute("INSERT INTO runs(run_id, task_id) VALUES (?, ?)", (run, task))
-            db.execute("INSERT INTO pending VALUES (?)", (run,))
-            _append(db, run, 1, "queued")
-            return self._task(db, task)
+            return self._confirm(db, action, operation_id, intent)
+
+    def _confirm(self, db, action, operation_id, intent):
+        encoded = intent.encode()
+        key, row = self._operation(db, action, operation_id)
+        if row:
+            current = self._task(db, row[0])
+            if encoded != row[1]:
+                raise IntentConflict(current)
+            return current
+        task, run = uuid4().hex, uuid4().hex
+        db.execute("INSERT INTO operations VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (*key, encoded, task))
+        db.execute("INSERT INTO tasks VALUES (?, ?)", (task, intent.expert))
+        db.execute("INSERT INTO runs(run_id, task_id) VALUES (?, ?)", (run, task))
+        db.execute("INSERT INTO pending VALUES (?)", (run,))
+        _append(db, run, 1, "queued")
+        return self._task(db, task)
 
     def snapshot(self, task_id) -> Snapshot:
         with self.store._transaction() as db:

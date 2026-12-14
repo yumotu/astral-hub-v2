@@ -175,17 +175,20 @@ class Conversation:
 
     def send(self, chat_id: str, text: str) -> int:
         """Append a user message only. Delegation is a separate action."""
+        with self.store._transaction(write=True) as db:
+            return self._send(db, chat_id, text)
+
+    def _send(self, db, chat_id, text):
         if not isinstance(text, str) or not text.strip():
             raise ValueError("Empty message")
-        with self.store._transaction(write=True) as db:
-            chat = _main(db, self.owner, chat_id)
-            position = db.execute(
-                "SELECT COALESCE(MAX(position), 0)+1 FROM messages WHERE chat_id=?",
-                (chat.chat_id,),
-            ).fetchone()[0]
-            db.execute("INSERT INTO messages(chat_id, position, body) VALUES (?, ?, ?)",
-                       (chat.chat_id, position, text))
-            return position
+        chat = _main(db, self.owner, chat_id)
+        position = db.execute(
+            "SELECT COALESCE(MAX(position), 0)+1 FROM messages WHERE chat_id=?",
+            (chat.chat_id,),
+        ).fetchone()[0]
+        db.execute("INSERT INTO messages(chat_id, position, body) VALUES (?, ?, ?)",
+                   (chat.chat_id, position, text))
+        return position
 
     def history(self, chat_id: str) -> list[Message]:
         with self.store._transaction() as db:

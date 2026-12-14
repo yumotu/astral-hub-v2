@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:local": "tsc --noEmit && vite build --mode simulation",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node offline.mjs",
     "preview": "vite preview"
