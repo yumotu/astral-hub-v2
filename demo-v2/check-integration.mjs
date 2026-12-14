@@ -17,10 +17,10 @@ await new Promise((resolve) => portProbe.close(resolve))
 const url = 'http://127.0.0.1:' + port
 const dir = mkdtempSync(join(tmpdir(), 'astral-qa-'))
 let service, browser
-async function start() {
+async function start(directory = dir) {
   service = spawn(
     'python3',
-    ['-m', 'astral.local_ui', '--port', port, '--data-dir', dir],
+    ['-m', 'astral.local_ui', '--port', port, '--data-dir', directory],
     { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] },
   )
   for (let i = 0; i < 80 && service.exitCode === null; i++) {
@@ -197,6 +197,32 @@ try {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     )
+  // Keep the browser origin fixed while switching between two local instances.
+  await phone.route('**/api/action', (route) => route.abort(), { times: 1 })
+  await editor.fill('仅在原库重试')
+  await click(phone, '发送')
+  await see(phone, '未收到回执')
+  for (const page of ctx.pages()) await page.close()
+  await stop()
+  await start(join(dir, 'other-instance'))
+  const empty = await open(ctx, 390, 844)
+  await see(empty, '已连接')
+  assert.notEqual((await state()).chat, initial.chat)
+  assert.equal(await empty.getByText('按原操作重试').count(), 0)
+  assert.equal((await state()).messages.length, 0)
+  await empty.close()
+  await stop()
+  await start()
+  const original = await open(ctx, 1360, 860, '/?view=desktop#chat')
+  await see(original, '按原操作重试')
+  assert.equal((await state()).chat, initial.chat)
+  const matching = async () =>
+    (await state()).messages.filter((m) => m.text === '仅在原库重试')
+  assert.equal((await matching()).length, 0)
+  await click(original, '按原操作重试')
+  await original.locator('.bubble').filter({ hasText: '仅在原库重试' }).waitFor()
+  assert.equal((await matching()).length, 1)
+  console.log('pending operations isolated across data directories on same port')
   assert.deepEqual(errors, [])
   console.log('local integration OK', browser.version())
 } finally {

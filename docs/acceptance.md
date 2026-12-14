@@ -2,7 +2,20 @@
 
 [合成样例](../fixtures/scenarios.json) 定义验收输入及预期。用相同场景编号串联每次 Demo、契约测试、真机与正式候选结果。
 
-## T03 第四批 · 2026-12-14 · 本地联调待验收
+## T03 第五批 · 2026-12-14 · 待验收
+
+基线 `bdbfc4eafb6fb4a8050891c2f782bb885d61e88a`，后端 `a80554be5484817ea80035ef31ff36499e082b70`，前端 `f10ee45d82962df5e7c923fdc91e5a9a7f7a5340`。T02 更新后的离线 HTML SHA-256 为 `967d0673919e21162bf92c717bc25e8eb7e6192980e9db8244984bef390e2ec3`。上一版哈希保留作为历史对照。
+
+- [执行器恢复](../tests/test_recovery.py)覆盖登记、领取、封存三个中断位置，迟到的领取者不能执行已封存任务。计数库移走后保留未知，恢复库后原执行次数为 1。未知时取消保持待核对。全量 58 项 Python 测试通过。
+- [联调回执](../demo-v2/check-local-recovery.mjs)及[跨目录隔离](../demo-v2/check-integration.mjs)通过。两窗各产生一条未送达消息，关闭两窗再打开，修复前丢失两条，修复后找回两条。显式重试沿用原编号和期限，切换同端口不同数据目录不带入原操作。
+- [离线分享](../demo-v2/check.mjs)通过。关闭其他窗口，Chrome 虚拟时钟回拨 300 秒，原版模拟经过 903 秒仍显示摘要。新版模拟经过 602 秒已不可见，覆盖中途刷新和过期后回拨重开。未修改主机时间。
+- 本次只验证本机合成执行和浏览器仿真。回退前停止调度、保留两库及附属文件，先核对未决操作，仅在升级前副本上使用基线。未验证真实执行器、物理断电、跨设备或清除浏览器存储后的未送达请求恢复。
+
+```sh
+npm --prefix demo-v2 run build && npm --prefix demo-v2 run build:local && python3 -m unittest discover -s tests && node demo-v2/check.mjs && node demo-v2/check-local-recovery.mjs && node demo-v2/check-integration.mjs
+```
+
+## T03 第四批 · 2026-12-14 · 已进入第五批
 
 开发对话在 codex/t03-local-ui 从 `e8b9e9720290305b5a3c6bd655d76fc826cf1457` 开发至 `a0e34f0d772d38c29c5e54ca774af87e3f05c226`。Leader 合入 codex/leader 后独立复验。Python 3.9.6、Node.js 26.7.0、Chrome 159.0.8154.59，无真实模型、登录或设备。先安装 demo-v2 锁定依赖，在仓库根目录执行：
 
