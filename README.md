@@ -2,9 +2,15 @@
 
 一个长期陪伴用户工作的个人助手，可以协调专家、计算设备和已有 Agent。首先服务个人，也支持小范围邀请和独立部署。
 
-**当前为 P2 本地实现，2026-12-14。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03 第三批](docs/t03.md)审批、取消、授权过期和分享撤销已通过本地仿真，待用户验收，尚未接入演示页面。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
+**当前为 P2 本地实现，2026-12-14。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03 第四批](docs/t03.md)双端界面已接入本地 SQLite，待用户验收。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
 
-在仓库根目录执行 `open -a "Google Chrome" docs/demo-v2.html`。可[直达桌面对话](docs/demo-v2.html#chat)，或从「我的空间」进入个人助手、专家和工作台。选择 S01，点“确认委派”，再到工作台核对成果。切换或重置场景会重置同一浏览器中此演示的合成数据。详见[操作与验收记录](docs/acceptance.md)。
+**T03 本地联调** 在仓库根目录执行以下命令。需要 Python 3.9+、Node.js 和 npm。服务运行期间可同时打开[手机 PA](http://127.0.0.1:8765/?view=mobile)和[桌面工作台](http://127.0.0.1:8765/?view=desktop)。仅使用合成数据。按 Ctrl+C 停止，再次使用相同目录启动可恢复记录。
+
+```sh
+npm --prefix demo-v2 ci && npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8765 --data-dir "$PWD/.local/t03-review"
+```
+
+**T02 离线对照** 在仓库根目录执行 `open -a "Google Chrome" docs/demo-v2.html`。可[直达桌面对话](docs/demo-v2.html#chat)，或从「我的空间」进入个人助手、专家和工作台。选择 S01，点“确认委派”，再到工作台核对成果。切换或重置场景会重置同一浏览器中此演示的合成数据。详见[操作与验收记录](docs/acceptance.md)。
 
 | 要做什么 | 先看哪里 |
 |---|---|

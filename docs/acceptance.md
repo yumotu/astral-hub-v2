@@ -2,7 +2,20 @@
 
 [合成样例](../fixtures/scenarios.json) 定义验收输入及预期。用相同场景编号串联每次 Demo、契约测试、真机与正式候选结果。
 
-## T03 第三批 · 2026-12-14 · 待用户验收
+## T03 第四批 · 2026-12-14 · 本地联调待验收
+
+开发对话在 codex/t03-local-ui 从 `e8b9e9720290305b5a3c6bd655d76fc826cf1457` 开发至 `a0e34f0d772d38c29c5e54ca774af87e3f05c226`。Leader 合入 codex/leader 后独立复验。Python 3.9.6、Node.js 26.7.0、Chrome 159.0.8154.59，无真实模型、登录或设备。先安装 demo-v2 锁定依赖，在仓库根目录执行：
+
+```sh
+npm --prefix demo-v2 run build:local && python3 -m unittest discover -s tests && node demo-v2/check-local-recovery.mjs && node demo-v2/check-integration.mjs
+```
+
+- 类型检查与构建通过，46 项 Python 测试通过，含 5 项[本机服务测试](../tests/test_local_ui.py)。另用 12 线程重复提交同一委派 36 次，重开后仍为一条消息、一个任务、一次合成执行。
+- [回执恢复脚本](../demo-v2/check-local-recovery.mjs)验证已受理但回执丢失时自动核对，未送达时刷新后用原编号重试，批准和分享重试保留期限。修复了已落库原文残留输入框及连接断开后重复写响应的问题。
+- [双窗独立验收](../demo-v2/check-integration.mjs)使用临时数据目录和随机端口，390×844 手机发消息和委派，1360×860 桌面待审批时重启服务，两端恢复原记录。批准后一次合成写入和两份来源，拒绝与取消均零写入。分享页在撤销和刷新后不显示正文。丢回执后保留后续编辑，页面无脚本异常或外网请求。
+- 仅验证本机浏览器视口和合成执行，未验证真机、真实网络断连、物理断电或生产权限。操作范围与回退见 [T03](t03.md)。T02 离线版哈希未变。
+
+## T03 第三批 · 2026-12-14 · 已进入第四批
 
 独立开发对话在 codex/t03-controls 从 `476796c0458dafb4ef7557b9632585eb1f31cd15` 开发至 `6d7b1aadc9611a204b05dfaaf5df693e5d08063d`。Leader 审查并合入 codex/leader，保留[开发测试](../tests/test_controls.py)和[独立跨进程验收](../tests/test_control_processes.py)。Python 3.9.6，临时 SQLite 数据库，合成账号和可控时钟。执行 `python3 -m unittest discover -s tests -v`，原有 23 项、新增 15 项开发测试和 3 项独立测试共 41 项通过。
 
