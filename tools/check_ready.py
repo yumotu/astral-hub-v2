@@ -65,7 +65,7 @@ def check_install():
                     (installed / name).read_bytes() == (SKILL / name).read_bytes(),
                     "installed skill differs " + name)
     print("Skill", "installed copy matches" if installed.exists() else "repository only")
-    for name in ("agents/openai.yaml", "closeout.py", "claim.py"):
+    for name in ("agents/openai.yaml", "closeout.py", "claim.py", "usage.py"):
         require((CLOSEOUT / name).is_file(), "missing closeout file " + name)
 
 

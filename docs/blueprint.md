@@ -37,7 +37,7 @@ P1 已完成，P2 的 T03 技术复核已完成，T04 本地仿真待验收。�
 - 状态 已完成
 - 目标 确定首版边界，建立能在干净环境复核的本地基线。
 - 依赖 独立 Git 历史与旧版只读范围。
-- 证据 本地检查与旧版审计留档。2026-12-14 统一阶段收尾 Skill，见 AGENTS.md 与 .agents/skills/gemini-node-review/SKILL.md。计划树生成、目标节点核对与离线审查登记由 closeout.py 和 tools/check_ready.py 验证。离线协议定义仅证明字段存在。
+- 证据 本地检查与旧版审计留档。2026-12-14 统一阶段收尾 Skill，见 AGENTS.md 与 .agents/skills/gemini-node-review/SKILL.md。计划树生成、目标节点核对与离线审查登记由 closeout.py 和 tools/check_ready.py 验证。usage.py 按节点核对 Codex 用量，直审对照仅限同材料和范围。离线协议定义仅证明字段存在。
 - 回退 保留原资料与旧库，移除临时样本，遇到复用边界不明时独立重建。
 
 1. 核对项目路径、分支和完整提交，登记未提交变更。
