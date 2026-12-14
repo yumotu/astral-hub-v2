@@ -63,7 +63,7 @@ def build():
     require(len({r[0] for r in proposals}) == len(proposals), "补测编号重复")
     for bid, code, _, _ in proposals:
         require(code in items and re.fullmatch("B[0-9]{2}", bid), bid)
-    current = [k for k, t in items.items() if t["state"] in ("待验收", "进行中")]
+    current = [k for k, t in items.items() if t["state"] in ("待验收", "进行中", "待授权")]
     require(len(current) == 1, "请明确当前任务")
     date = re.search(r"^\d{4}-\d\d-\d\d", intro, re.M).group()
     return dict(date=date, current=current[0], stages=stages, tasks=list(items.values()),
