@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>星屿 · 交互演示</title>
+  <link rel="stylesheet" href="demo.css" />
+  <aside>
+    <strong><i>✦</i> 星屿</strong>
+    <nav>
+      <button data-view="PA">个人助手</button>
+      <button data-view="专家">专家</button>
+      <button data-view="工作台">工作台</button>
+    </nav>
+    <label
+      >合成演示
+      <select id="scene" aria-label="合成场景">
+        <option>S01 资料整理</option>
+        <option>S02 新账号</option>
+        <option>S03 回执丢失</option>
+        <option>S04 乱序事件</option>
+        <option>S05 任务范围</option>
+        <option>S06 专家记忆</option>
+        <option>S07 分享撤销</option>
+        <option>审批与取消</option>
+      </select>
+    </label>
+    <button data-do="reset">重置场景</button>
+  </aside>
+  <main>
+    <header>
+      <b id="title"></b><button id="tasks" data-do="tasks">任务</button>
+    </header>
+    <section id="stream"><article id="body"></article></section>
+    <footer>
+      <form>
+        <textarea aria-label="消息" placeholder="发消息…" rows="2"></textarea>
+        <div class="row">
+          <button type="button" data-do="delegate">委派专家</button
+          ><button class="primary">发送 ↑</button>
+        </div>
+      </form>
+    </footer>
+  </main>
+  <dialog id="drawer" aria-label="任务面板"></dialog>
+  <dialog id="confirmBox" aria-label="操作确认"></dialog>
+  <script src="demo.js"></script>
+</html>
