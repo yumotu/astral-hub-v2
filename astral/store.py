@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
+from .delegation import Project, PROJECT_SCHEMA, identifier
+
 
 @dataclass(frozen=True)
 class Principal:
@@ -68,8 +70,15 @@ class Store:
                         db.execute(statement)
                     db.execute("PRAGMA application_id=1095976018")
                     db.execute("PRAGMA user_version=1")
-                elif version != 1 or db.execute("PRAGMA application_id").fetchone()[0] != 1095976018:
+                    version = 1
+                if version not in (1, 2) or db.execute("PRAGMA application_id").fetchone()[0] != 1095976018:
                     raise ValueError("Unsupported database")
+                if initialize and version == 1:
+                    for statement in PROJECT_SCHEMA:
+                        db.execute(statement)
+                    db.execute("PRAGMA user_version=2")
+                elif version != 2:
+                    raise ValueError("Initialize before using the database")
                 yield db
         finally:
             db.close()
@@ -106,6 +115,17 @@ class Store:
                 (owner.instance, owner.account, uuid4().hex, uuid4().hex),
             )
             return _main(db, owner)
+
+    def provision_project(self, owner: Principal, project: str):
+        """Host-only setup for a private project in this account's namespace."""
+        with self._transaction(write=True) as db:
+            _main(db, owner)
+            db.execute("""INSERT INTO projects VALUES (?, ?, ?)
+                          ON CONFLICT DO NOTHING""",
+                       (owner.instance, owner.account, identifier(project)))
+
+    def project(self, owner: Principal, project: str):
+        return Project(self, owner, identifier(project))
 
     def bind(self, owner: Principal):
         return Conversation(self, owner)
