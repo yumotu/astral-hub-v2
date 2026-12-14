@@ -1,0 +1,4 @@
+interface:
+  display_name: "项目协作与交付"
+  short_description: "协调项目分工、模型与 MCP、分支对话、隔离工作树和验收交接"
+  default_prompt: "使用 $project-lead 核对项目和权限，判断是否需要分工，安排模型、分支对话与验收。"
