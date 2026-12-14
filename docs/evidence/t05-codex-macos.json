@@ -1,0 +1,37 @@
+{
+  "system": "26.5",
+  "arch": "arm64",
+  "cli": "codex-cli 0.172.0",
+  "model": "local scripted responses",
+  "thread": "01a27577-2928-7cc0-96b0-a0cbe83a30d8",
+  "session": "01a27577-2928-7cc0-96b0-a0cbe83a30d8",
+  "control": "01a27577-2ab1-7783-b933-dd97e7dfea58",
+  "created_at": 1797267073,
+  "turns": [
+    [
+      "01a27577-29b4-7ac2-be38-1e61f1fc7fd8",
+      1797267073
+    ],
+    [
+      "01a27577-2b9f-7c33-bfa5-7b37e2a9ec1c",
+      1797267073
+    ],
+    [
+      "01a27577-2c65-79b3-8814-d65771912f7e",
+      1797267074
+    ]
+  ],
+  "control_turns": [
+    [
+      "01a27577-2aba-7a30-b4dc-069585af7dfc",
+      1797267073
+    ]
+  ],
+  "same_identity": true,
+  "history_verified": true,
+  "concurrent_writer": "rejected",
+  "bridge_client_id": "t05-synthetic-bridge",
+  "bridge_receipt": "recovered once by clientId",
+  "native_return": "verified",
+  "probe_read_only": "write, interrupt and approval requests blocked locally"
+}
