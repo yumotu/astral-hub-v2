@@ -59,7 +59,10 @@ async function shot(p, file) {
 }
 try {
   const url = await start(0, true)
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await chromium.launch({
+    channel: 'chrome',
+    ignoreDefaultArgs: ['--disable-back-forward-cache'],
+  })
   const ctx = await browser.newContext()
   ctx.setDefaultTimeout(9500)
   const errors = []
@@ -289,9 +292,91 @@ try {
   await phone.getByText('偏好已变更', { exact: false }).waitFor()
   assert.ok(!(await phone.locator('body').innerText()).includes(note))
   await click(phone, '退回草稿')
-  await click(desktop, '撤销偏好')
-  await click(desktop, '确认撤销')
-  await see(desktop, '已撤销')
+  // Another browser context has the same local account, but misses the
+  // desktop's BroadcastChannel. Hold its first fresh snapshot after resume.
+  const isolated = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  })
+  isolated.setDefaultTimeout(6000)
+  const frozen = await isolated.newPage()
+  frozen.on('pageerror', (e) => errors.push(e.message))
+  // Opt just the test document into the back/forward cache to induce a real
+  // freeze/resume cycle. Leave API caching and the app's HTTP server unchanged.
+  await frozen.route(url.href + '?view=mobile', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), 'cache-control': 'no-cache' },
+    })
+  })
+  await frozen.goto(url.href + '?view=mobile')
+  const draft = frozen.getByLabel('PA 消息')
+  await draft.fill('/@e1 恢复后核对')
+  await draft.press('Enter')
+  await frozen.getByLabel(/使用项目偏好/).check()
+  await see(frozen, '先看手机')
+  await frozen.evaluate(() => {
+    window.lifecycle = []
+    for (const type of ['freeze', 'resume'])
+      document.addEventListener(type, () => window.lifecycle.push(type))
+  })
+  for (const revoke of [false, true]) {
+    await frozen.getByRole('link', { name: '桌面' }).click()
+    await frozen.waitForURL('**/?view=desktop')
+    await see(frozen, '已连接')
+    if (revoke) {
+      await click(desktop, '撤销偏好')
+      await click(desktop, '确认撤销')
+      await see(desktop, '已撤销')
+    }
+    let releaseResume
+    const holdResume = new Promise((resolve) => {
+      releaseResume = resolve
+    })
+    await frozen.route('**/api/state', async (route) => {
+      await holdResume
+      await route.continue().catch(() => {})
+    })
+    try {
+      await frozen.goBack({ waitUntil: 'commit' })
+      const events = await frozen.evaluate(() => window.lifecycle?.splice(0))
+      assert.deepEqual(
+        events,
+        ['freeze', 'resume'],
+        'Expected Chrome to restore the same page',
+      )
+      await see(frozen, '正在核对项目偏好')
+      assert.ok(
+        !(await frozen.locator('body').innerText()).includes('先看手机'),
+      )
+      assert.ok(await button(frozen, '确认委派').isDisabled())
+      assert.equal(await draft.inputValue(), '恢复后核对')
+      if (revoke) await shot(frozen, 'resume-pending')
+    } finally {
+      releaseResume()
+      await frozen.unroute('**/api/state')
+    }
+    if (revoke) {
+      await see(frozen, '已连接')
+      await see(frozen, '偏好已变更')
+      assert.ok(await button(frozen, '确认委派').isDisabled())
+      assert.ok(
+        !(await frozen.locator('body').innerText()).includes('先看手机'),
+      )
+      await shot(frozen, 'resume-revoked')
+      await click(frozen, '移除偏好')
+    } else {
+      await see(frozen, '先看手机')
+      assert.ok(await frozen.getByLabel(/使用项目偏好/).isChecked())
+    }
+    assert.ok(await button(frozen, '确认委派').isEnabled())
+    assert.equal(await draft.inputValue(), '恢复后核对')
+    console.log(
+      'PASS · Chrome 冻结恢复，草稿保留，偏好' +
+        (revoke ? '撤销后禁止旧版委派' : '有效时恢复勾选'),
+    )
+  }
+  await isolated.close()
   await click(desktop, '删除偏好')
   await click(desktop, '确认删除')
   await see(desktop, '已删除')

@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
+import { flushSync } from 'react-dom'
 
 export type Artifact = { version: number; title: string; body: string }
 export type Preview = Artifact & { preview_id: string }
@@ -120,8 +121,9 @@ export function useRead<T>(path: string, recipient = false) {
   const generation = useRef(0)
   const active = useRef(false)
   const closed = useRef(false)
+  const suspended = useRef(false)
   const refresh = useCallback(async () => {
-    if (closed.current) return
+    if (closed.current || suspended.current) return
     const n = ++generation.current
     active.current = true
     try {
@@ -149,8 +151,24 @@ export function useRead<T>(path: string, recipient = false) {
       }
     }
     function visible() {
+      if (!document.hidden) suspended.current = false
       if (document.hidden && recipient) clear()
       else refresh()
+    }
+    function suspend() {
+      if (suspended.current) return
+      // Freeze may stop rendering immediately. Mask private content before
+      // the browser snapshots the page, without dropping the PA draft.
+      suspended.current = true
+      flushSync(() => {
+        clear()
+        if (!recipient) report('正在核对授权')
+      })
+    }
+    function resume() {
+      // A restore can fire resume, visibilitychange and pageshow in sequence.
+      // Wait for the visible page and let just one of them restart polling.
+      if (suspended.current && !document.hidden) visible()
     }
     function revoked(e: MessageEvent) {
       if (recipient && path === '/api/inbox/' + e.data) {
@@ -164,15 +182,19 @@ export function useRead<T>(path: string, recipient = false) {
       if (!active.current && (!recipient || !document.hidden)) refresh()
     }, 850)
     document.addEventListener('visibilitychange', visible)
-    window.addEventListener('pagehide', clear)
-    window.addEventListener('pageshow', visible)
+    document.addEventListener('freeze', suspend)
+    document.addEventListener('resume', resume)
+    window.addEventListener('pagehide', suspend)
+    window.addEventListener('pageshow', resume)
     channel?.addEventListener('message', revoked)
     return () => {
       clearInterval(timer)
       generation.current++
       document.removeEventListener('visibilitychange', visible)
-      window.removeEventListener('pagehide', clear)
-      window.removeEventListener('pageshow', visible)
+      document.removeEventListener('freeze', suspend)
+      document.removeEventListener('resume', resume)
+      window.removeEventListener('pagehide', suspend)
+      window.removeEventListener('pageshow', resume)
       channel?.removeEventListener('message', revoked)
     }
   }, [refresh, path, recipient])

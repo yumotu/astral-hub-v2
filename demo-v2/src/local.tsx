@@ -252,7 +252,9 @@ function Chat({
                 data={data}
                 keys={data.projects[target.project].sources}
               />
-              {stale ? (
+              {!online && !!draft.revision ? (
+                <p>正在核对项目偏好，恢复后再确认。</p>
+              ) : stale ? (
                 <p>
                   偏好已变更或不可用。
                   <button
