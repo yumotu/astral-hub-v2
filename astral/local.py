@@ -122,13 +122,9 @@ class Local:
                         self.controls.publish("publish:" + key, key, TITLE, BODY)
                 elif t.cancel_requested:
                     if t.state != "queued":
-                        try:
-                            sealed = self.executor.seal(t)
-                        except (ConnectionError, TimeoutError, sqlite3.Error):
-                            self.project.mark_unknown(t)
-                            continue
-                        if sealed:
-                            self.project.reconcile_read(t, sealed=True)
+                        t, result = resolve_read(self.project, self.executor, t)
+                        if not result:
+                            # A seal already settled cancellation, or evidence is still missing.
                             continue
                     self.project.record(key, t.run_id, t.seq + 1, "cancelled", "已停止后续动作")
                 elif t.state == "queued":

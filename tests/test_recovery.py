@@ -5,6 +5,7 @@ import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
@@ -139,6 +140,48 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(failed.state, "failed")
         self.assertEqual(dispatch(p, executor, key), failed)
         self.assertEqual(executor.count(old.run_id), 0)
+
+    def test_cancel_waits_for_hidden_receipt_then_stops_before_approval(self):
+        app = self.app
+        key = self.delegate(mode="approval")
+        old = app.project.claim(key, prepare=app.executor.prepare)
+        app.executor.execute(old, visible=False)
+        app.tick()
+        self.assertEqual(app.project.snapshot(key).state, "unknown")
+        app.command(dict(action="cancel", op="stop", task=key))
+        for host in (app, Local(self.root)):
+            host.tick()
+            task = host.project.snapshot(key)
+            self.assertEqual((task.state, task.cancel_requested, task.seq), ("unknown", True, 2))
+        with closing(app.executor._connect()) as db, db:
+            db.execute("UPDATE effects SET visible=1 WHERE run_id=?", (old.run_id,))
+        app.tick()
+        app.tick()
+        task = app.state()["tasks"][0]
+        self.assertEqual((task["state"], task["cancel_requested"], task["calls"], task["writes"]),
+                         ("cancelled", True, 1, 0))
+        self.assertIsNone(task["approval"])
+        self.assertIsNone(task["artifact"])
+
+    def test_cancel_waits_for_missing_ledger_but_queued_cancel_finishes(self):
+        key = self.delegate()
+        self.app.tick()
+        path = self.app.executor.path
+        saved = path.rename(self.root / "saved.sqlite")
+        app = Local(self.root)
+        queued = self.delegate("queued")
+        for op, task in (("stop", key), ("stop2", queued)):
+            app.command(dict(action="cancel", op=op, task=task))
+        app.tick()
+        app.tick()
+        pending, stopped = app.state()["tasks"]
+        self.assertEqual((pending["state"], pending["cancel_requested"]), ("unknown", True))
+        self.assertEqual((stopped["state"], stopped["calls"]), ("cancelled", 0))
+        saved.replace(path)
+        app = Local(self.root)
+        app.tick()
+        final = app.state()["tasks"][0]
+        self.assertEqual((final["state"], final["calls"], final["writes"]), ("cancelled", 1, 0))
 
     def test_cancel_fences_late_holder(self):
         key = self.delegate()

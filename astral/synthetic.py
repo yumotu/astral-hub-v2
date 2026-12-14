@@ -81,7 +81,7 @@ def resolve_read(project: Project, executor: CountingExecutor, current: Snapshot
         result = None
     if result is None:
         return project.mark_unknown(current), None
-    if current.state == "unknown":
+    if current.state == "unknown" and not current.cancel_requested:
         current = project.reconcile_read(current)
     return current, result
 
