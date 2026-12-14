@@ -127,20 +127,72 @@ export const labels = {
   cancelled: '已取消',
 }
 const key = 'astral-v2-demo-2'
+const lifetime = 600000
+const remainingKey = (id: string) => key + '.remaining.' + id
+const expiredKey = (id: string) => key + '.expired.' + id
+let expiryTimer: number | undefined
+let deadline: { id: string; end: number } | undefined
 function read(): Model {
-  return JSON.parse(localStorage.getItem(key)!)
+  const model: Model = JSON.parse(localStorage.getItem(key)!)
+  if (model?.share?.active && localStorage.getItem(expiredKey(model.share.id)))
+    model.share.active = false
+  return model
 }
 let current = read() || seed('S01')
 if (!localStorage.getItem(key))
   localStorage.setItem(key, JSON.stringify(current))
 const listeners = new Set<() => void>()
-function refresh() {
+// A wall-clock correction or a storage refresh must never extend a live grant.
+function checkExpiry() {
+  const grant = current.share
+  if (!grant?.active) return
+  const now = performance.now()
+  const cap = Number(localStorage.getItem(remainingKey(grant.id)) ?? lifetime)
+  const end = now + Math.min(cap, grant.expires - Date.now())
+  if (deadline?.id !== grant.id) deadline = { id: grant.id, end }
+  else deadline.end = Math.min(deadline.end, end)
+  window.clearTimeout(expiryTimer)
+  if (now < deadline.end) {
+    expiryTimer = window.setTimeout(checkExpiry, Math.ceil(deadline.end - now))
+    return
+  }
+  // Persist synchronously before a reload can interrupt the locked model update.
+  localStorage.setItem(expiredKey(grant.id), '1')
   current = read()
   listeners.forEach((fn) => fn())
+  void update((s) => {
+    if (s.share?.id === grant.id) s.share.active = false
+  }).then(() => {
+    localStorage.removeItem(expiredKey(grant.id))
+    localStorage.removeItem(remainingKey(grant.id))
+  })
 }
+function refresh() {
+  current = read()
+  checkExpiry()
+  listeners.forEach((fn) => fn())
+}
+checkExpiry()
 window.addEventListener('storage', (e) => {
-  if (e.key === key) refresh()
+  if (
+    e.key === key ||
+    (current.share && e.key === expiredKey(current.share.id))
+  )
+    refresh()
 })
+// performance.now() resets on navigation. Carry only a tighter upper bound
+// into the next document, keeping the original absolute expiry in force.
+function checkpoint() {
+  refresh()
+  const grant = current.share
+  if (!grant?.active || deadline?.id !== grant.id) return
+  const left = Math.max(0, deadline.end - performance.now())
+  if (left < grant.expires - Date.now() - 1)
+    localStorage.setItem(remainingKey(grant.id), String(left))
+}
+window.addEventListener('pagehide', checkpoint)
+window.addEventListener('pageshow', refresh)
+document.addEventListener('visibilitychange', checkpoint)
 export function useModel() {
   return useSyncExternalStore(
     (cb) => {
@@ -227,19 +279,15 @@ export function share(active: boolean) {
       s.share = {
         active,
         id: crypto.randomUUID(),
-        expires: Date.now() + 600000,
+        expires: Date.now() + lifetime,
       }
     if (!active && s.share) s.share.active = false
     log(s, active ? '已分享版本 1' : '已撤销分享', 'share')
   })
 }
 setInterval(() => {
+  checkExpiry()
   if (location.hash.startsWith('#share=')) return
-  if (current.share?.active && current.share.expires <= Date.now()) {
-    update((s) => {
-      if (s.share && s.share.expires <= Date.now()) s.share.active = false
-    })
-  }
   if (!current.start) return
   const elapsed = Date.now() - current.start
   if (

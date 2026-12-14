@@ -322,6 +322,52 @@ try {
   await click(direct.locator('.desktop aside'), '工作台')
   await has(direct.locator('.desktop'), '任务与成果')
   console.log('direct chat and narrow sidebar OK')
+  await direct.close()
+  await p.close()
+  await d.close()
+  for (const scenario of ['visible', 'alone', 'mid-reload']) {
+    const isolated = await browser.newContext({ offline: true })
+    isolated.setDefaultTimeout(4000)
+    isolated.on('page', (page) =>
+      page.on('pageerror', (e) => errors.push(e.message)),
+    )
+    const owner = await isolated.newPage()
+    await owner.goto(url)
+    await owner.selectOption('select', 'S07')
+    await click(owner.locator('.phone'), '预览分享')
+    await click(owner.locator('.phone'), '确认分享')
+    const link = owner.locator('a[href^="#share="]').first()
+    const href = url + (await link.getAttribute('href'))
+    await owner.close()
+    const alone = await isolated.newPage()
+    const now = Date.now()
+    await alone.clock.install({ time: now })
+    await alone.goto(href)
+    await title(alone, '研究摘要')
+    if (scenario === 'visible') {
+      await alone.clock.setSystemTime(now + 610000)
+      await alone.evaluate(() =>
+        document.dispatchEvent(new Event('visibilitychange')),
+      )
+    } else {
+      await alone.clock.setSystemTime(now - 300000)
+      if (scenario === 'mid-reload') {
+        await alone.clock.fastForward(450000)
+        await alone.reload()
+        await title(alone, '研究摘要')
+        await alone.clock.fastForward(152000)
+      } else await alone.clock.fastForward(602000)
+    }
+    await title(alone, '分享不可用')
+    await alone.clock.fastForward(301000)
+    await title(alone, '分享不可用')
+    await alone.clock.setSystemTime(now + 1000)
+    await alone.reload()
+    await title(alone, '分享不可用')
+    assert.equal(await alone.locator('.viewer p').count(), 0)
+    await isolated.close()
+    console.log('S07 single viewer OK', scenario)
+  }
   assert.deepEqual(errors, [])
   console.log('offline OK', browser.version())
 } finally {
