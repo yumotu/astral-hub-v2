@@ -47,7 +47,7 @@ def recover(project: Project, executor: CountingExecutor, action, operation_id):
         return current
     try:
         result = executor.query(current)
-    except sqlite3.Error:
+    except (ConnectionError, TimeoutError, sqlite3.Error):
         result = None
     if result is None:
         return project.mark_unknown(current)
@@ -59,5 +59,9 @@ def dispatch(project: Project, executor: CountingExecutor, task_id):
     claim = project.claim(task_id)
     if claim is None:
         return project.snapshot(task_id)
-    result = executor.execute(claim)
+    try:
+        result = executor.execute(claim)
+    except (ConnectionError, TimeoutError, sqlite3.Error):
+        # The executor may have committed the effect before losing the connection.
+        return project.mark_unknown(claim)
     return project.record(task_id, claim.run_id, claim.seq + 1, "completed", result=result)

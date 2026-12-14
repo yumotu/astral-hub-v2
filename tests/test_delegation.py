@@ -314,3 +314,39 @@ os._exit(35)
             self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE type='table' "
                                         "ORDER BY name").fetchall(),
                              [("main_chats",), ("messages",), ("results",)])
+
+    def test_connection_reset_after_effect_then_timeout_and_reconnect(self):
+        class Disconnected(CountingExecutor):
+            def execute(self, claim, **kwargs):
+                super().execute(claim, **kwargs)
+                raise ConnectionResetError()
+
+            def query(self, task):
+                raise TimeoutError()
+
+        p = self.project
+        offline = Disconnected(self.executor.path)
+        task = p.confirm(ACTION, "o1", INTENT)
+        unknown = dispatch(p, offline, task.task_id)
+        self.assertEqual((unknown.state, unknown.seq), ("unknown", 2))
+        self.assertEqual(offline.count(task.run_id), 1)
+        self.assertEqual(recover(p, offline, ACTION, "o1"), unknown)
+        self.assertEqual(dispatch(p, self.executor, task.task_id), unknown)
+        final = recover(p, self.executor, ACTION, "o1")
+        self.assertEqual((final.state, final.seq, final.result),
+                         ("completed", 3, "result-" + task.run_id))
+        self.assertEqual(p.tasks(), [final])
+        self.assertEqual(self.executor.count(task.run_id), 1)
+
+    def test_timeout_on_first_recovery_marks_running_unknown(self):
+        class Offline(CountingExecutor):
+            def query(self, task):
+                raise TimeoutError()
+
+        self.interrupt("queryable")
+        p = self.project
+        unknown = recover(p, Offline(self.executor.path), ACTION, "o1")
+        self.assertEqual(unknown.state, "unknown")
+        self.assertIsNone(p.claim(unknown.task_id))
+        self.assertEqual(recover(p, self.executor, ACTION, "o1").state, "completed")
+        self.assertEqual(self.executor.count(unknown.run_id), 1)
