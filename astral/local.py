@@ -1,13 +1,14 @@
 """Single local simulation host. Only its owner and recipient views are provisioned."""
 import json
 import re
+import sqlite3
 from dataclasses import asdict
 from pathlib import Path
 from threading import RLock
 
 from .delegation import Intent, IntentConflict
 from .store import Principal, Store
-from .synthetic import CountingExecutor
+from .synthetic import CountingExecutor, resolve_read
 
 OWNER = Principal("local", "user-a")
 RECIPIENT = Principal("local", "user-b")
@@ -120,15 +121,29 @@ class Local:
                     if not self.controls.lookup("publish:" + key):
                         self.controls.publish("publish:" + key, key, TITLE, BODY)
                 elif t.cancel_requested:
+                    if t.state != "queued":
+                        try:
+                            sealed = self.executor.seal(t)
+                        except (ConnectionError, TimeoutError, sqlite3.Error):
+                            self.project.mark_unknown(t)
+                            continue
+                        if sealed:
+                            self.project.reconcile_read(t, sealed=True)
+                            continue
                     self.project.record(key, t.run_id, t.seq + 1, "cancelled", "已停止后续动作")
                 elif t.state == "queued":
-                    claim = self.project.claim(key)
+                    try:
+                        claim = self.project.claim(key, prepare=self.executor.prepare)
+                    except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
+                        continue  # No claim committed. Retry the queued item next tick.
                     if claim:
-                        self.executor.execute(claim)
+                        try:
+                            self.executor.execute(claim)
+                        except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
+                            self.project.mark_unknown(claim)
                 else:
-                    result = self.executor.query(t)
-                    if not result:
-                        self.project.mark_unknown(t)
+                    t, result = resolve_read(self.project, self.executor, t)
+                    if not result or t.cancel_requested or t.state not in ("running", "waiting"):
                         continue
                     if modes[key] == "approval":
                         grant = t.approval

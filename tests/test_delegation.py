@@ -177,7 +177,7 @@ if point == "before":
 task = p.confirm("summarize", "o1", intent)
 if point == "queued":
     os._exit(32)
-claim = p.claim(task.task_id)
+claim = p.claim(task.task_id, prepare=None if point == "claimed" else executor.prepare)
 if point == "claimed":
     os._exit(33)
 result = executor.execute(claim, visible=point != "lost")
@@ -207,7 +207,7 @@ os._exit(35)
         self.interrupt("queued")
         task = self.project.lookup(ACTION, "o1")
         self.assertEqual(self.executor.count(task.run_id), 0)
-        claims = self.race(lambda: self.project.claim(task.task_id))
+        claims = self.race(lambda: self.project.claim(task.task_id, prepare=self.executor.prepare))
         winner, = [claim for claim in claims if claim]
         result = self.executor.execute(winner)
         self.assertEqual(recover(self.project, self.executor, ACTION, "o1").result, result)
@@ -254,7 +254,7 @@ os._exit(35)
     def test_unknown_does_not_consume_worker_sequence(self):
         p = self.project
         queued = p.confirm(ACTION, "o1", INTENT)
-        claim = p.claim(queued.task_id)
+        claim = p.claim(queued.task_id, prepare=self.executor.prepare)
         t, r = claim.task_id, claim.run_id
         result = self.executor.execute(claim, visible=False)
         replies = self.race(lambda: recover(p, self.executor, ACTION, "o1"))
@@ -273,7 +273,7 @@ os._exit(35)
     def test_stale_negative_lookup_cannot_overwrite_late_receipt(self):
         p = self.project
         task = p.confirm(ACTION, "o1", INTENT)
-        claim = p.claim(task.task_id)
+        claim = p.claim(task.task_id, prepare=self.executor.prepare)
         result = self.executor.execute(claim, visible=False)
         started, resume = Event(), Event()
 

@@ -224,12 +224,16 @@ class Project:
                 _SELECT + " AND r.run_id=? AND e.seq>? ORDER BY e.seq",
                 (*self._scope(db), current.run_id, after))]
 
-    def claim(self, task_id) -> Optional[Snapshot]:
+    def claim(self, task_id, *, prepare=None) -> Optional[Snapshot]:
         """Consume the dispatch right permanently, before any external work."""
         with self.store._transaction(write=True) as db:
             current = self._task(db, task_id)
             if not db.execute("DELETE FROM pending WHERE run_id=?", (current.run_id,)).rowcount:
                 return None
+            # A crash after prepare but before commit leaves a queued, retryable run.
+            # The callback must be idempotent and never perform the work itself.
+            if prepare is not None:
+                prepare(current)
             _append(db, current.run_id, current.seq + 1, "running")
             return self._task(db, task_id)
 
@@ -241,6 +245,21 @@ class Project:
                 db.execute("UPDATE runs SET uncertain=1 WHERE run_id=?", (current.run_id,))
                 return self._task(db, observed.task_id)
             return current
+
+    def reconcile_read(self, observed: Snapshot, *, sealed=False) -> Snapshot:
+        """Apply a trusted read receipt or a durable refusal, respecting newer controls."""
+        with self.store._transaction(write=True) as db:
+            current = self._task(db, observed.task_id)
+            if (current.run_id != observed.run_id or current.seq != observed.seq
+                    or current.state not in ("running", "unknown", "waiting")):
+                return current
+            db.execute("UPDATE runs SET uncertain=0 WHERE run_id=?", (current.run_id,))
+            if sealed:
+                state = "cancelled" if current.cancel_requested else "failed"
+                _append(db, current.run_id, current.seq + 1, state,
+                        "执行器已封存，确认未受理" if current.cancel_requested else
+                        "执行器已封存，确认未受理，可重新委派")
+            return self._task(db, observed.task_id)
 
     def record(self, task_id, run_id, seq, state, detail="", result=None) -> Snapshot:
         """Trusted worker only. Unknown work stays unclaimable until a reliable receipt."""
