@@ -1,0 +1,4 @@
+interface:
+  display_name: "星屿阶段收尾"
+  short_description: "同步计划树与验收证据，按授权提交推送并跟进 Gemini 网页审查"
+  default_prompt: "使用 $gemini-node-review 完成本阶段收尾，核对计划树、提交、推送授权和 Gemini 审查结果。"

@@ -10,6 +10,7 @@ import os
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "tools" / "skills" / "project-lead"
 PREFLIGHT = SKILL / "scripts" / "check_checkout.py"
+CLOSEOUT = ROOT / ".agents" / "skills" / "gemini-node-review"
 
 
 def require(condition, message):
@@ -21,6 +22,7 @@ def check_docs():
     docs = [ROOT / n for n in ("README.md", "AGENTS.md", "docs/product.md", "docs/legacy.md",
                               "docs/architecture.md", "docs/plan.md", "docs/acceptance.md")]
     docs.extend(sorted(SKILL.rglob("*.md")))
+    docs.append(CLOSEOUT / "SKILL.md")
     links = 0
     for doc in docs:
         for target in re.findall(r"\]\(([^)]+)\)", doc.read_text(encoding="utf-8")):
@@ -63,10 +65,12 @@ def check_install():
                     (installed / name).read_bytes() == (SKILL / name).read_bytes(),
                     "installed skill differs " + name)
     print("Skill", "installed copy matches" if installed.exists() else "repository only")
+    for name in ("agents/openai.yaml", "closeout.py", "claim.py"):
+        require((CLOSEOUT / name).is_file(), "missing closeout file " + name)
 
 
 def check_guard():
-    # A disposable Git fixture with no remotes, global hooks, or real author identity.
+    # A disposable Git fixture with no network, global hooks, or real author identity.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0",
                GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
@@ -109,6 +113,23 @@ def check_guard():
         git("commit", "-q", "-m", "next")
         trial("ahead")
         trial("descendant", True, later=True)
+        # A local path provides ls-remote with a real branch without a network or push.
+        git("remote", "add", "fixture", str(root))
+        head = git("rev-parse", "HEAD")
+
+        def claim(sha, node):
+            cmd = [sys.executable, str(CLOSEOUT / "claim.py"), "fixture", "codex/test", sha, node]
+            return subprocess.run(cmd, cwd=root, env=env, text=True, capture_output=True, timeout=30)
+
+        records = root / ".git" / "gemini-reviews"
+        require(claim(base, "T04").returncode != 0 and not records.exists(), "wrong remote SHA")
+        first = claim(head, "T04")
+        second = claim(head, "T04")
+        require(first.returncode == second.returncode == 0 and first.stdout.startswith("NEW ")
+                and second.stdout == first.stdout.replace("NEW ", "EXISTS ", 1), "duplicate claim")
+        require(claim(head, "R00").stdout.startswith("NEW ") and len(list(records.iterdir())) == 2,
+                "independent review nodes")
+        print("Offline review checks passed: remote SHA, deduplication, independent nodes")
         git("checkout", "--detach", "-q")
         trial("detached", sha=git("rev-parse", "HEAD"))
         print("Isolated checkout checks", len(results), ", ".join(results))

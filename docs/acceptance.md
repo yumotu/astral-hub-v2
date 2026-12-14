@@ -4,7 +4,7 @@
 
 ## T04 · 记忆与单专家运行 · 2026-12-14 · 待验收
 
-首版基线 `9ffc44df08ebe986713c5d5ea35491ea2f5cb2e7`。对话专家改版基于 `9685512851dbb4e91f6a2e776d4ba1e17799821f`。T03 原有 58 项、[14 项专家与恢复测试](../tests/test_experts.py)及 [4 项对话绑定测试](../tests/test_threads.py)共 76 项 Python 测试通过。五套 Chrome 脚本通过。环境为 Python 3.9.6、Node.js 26.7.0 和 Chrome 159.0.8154.59。双端使用同机 390 × 844 与 1360 × 860 视口。用户验收路径和回退见 [T04](t04.md)。
+首版基线 `9ffc44df08ebe986713c5d5ea35491ea2f5cb2e7`。对话专家改版基于 `9685512851dbb4e91f6a2e776d4ba1e17799821f`，功能提交 `835e76a8c0d6e814debf59acfd73bd2b47caa40a`。T03 原有 58 项、[14 项专家与恢复测试](../tests/test_experts.py)及 [4 项对话绑定测试](../tests/test_threads.py)共 76 项 Python 测试通过。五套 Chrome 脚本通过。环境为 Python 3.9.6、Node.js 26.7.0 和 Chrome 159.0.8154.59。双端使用同机 390 × 844 与 1360 × 860 视口。用户验收路径和回退见 [T04](t04.md)。
 
 ### P2 仿真证据
 

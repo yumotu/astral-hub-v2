@@ -22,6 +22,7 @@ npm --prefix demo-v2 ci && npm --prefix demo-v2 run build:local && python3 -m as
 | 判断旧版本哪些可以复用 | [旧版审计与迁移边界](docs/legacy.md) |
 | 决定接口、运行边界和选型 | [架构草案](docs/architecture.md) |
 | 查看开发顺序与第一个任务 | [里程碑与开工单](docs/plan.md) |
+| 阶段收尾、更新进度与推送审查 | [星屿阶段收尾 Skill](.agents/skills/gemini-node-review/SKILL.md) · [开发计划树](docs/roadmap.html) |
 | 复核验收依据 | [验收与回退](docs/acceptance.md) · [合成场景](fixtures/scenarios.json) |
 
 ## 首次进入
@@ -43,4 +44,4 @@ python3 -m unittest discover -s tests -v
 
 ## 维护习惯
 
-需求变更先标明已确认、建议或待定，再同步受影响的计划和验收。每个里程碑收尾记录范围、提交、环境、可复验证据、剩余风险与下一步，更新本页阶段。文档里的长期目标不自动进入当前迭代。
+需求变更先标明已确认、建议或待定，再同步受影响的计划和验收。每个阶段、任务和功能子节点完成时自动调用 `$gemini-node-review`，先核验计划树与实测证据，再按授权提交、推送和复核 Gemini 审查。进入下一阶段仍需用户确认。文档里的长期目标不自动进入当前迭代。
