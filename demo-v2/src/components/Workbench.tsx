@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import {
   ArrowUpRight,
   Check,
@@ -155,15 +155,6 @@ export function Share() {
 export function Viewer({ id }: { id: string }) {
   const s = useModel()
   const [blocked, set] = useState(false)
-  const [, redraw] = useState(0)
-  React.useEffect(() => {
-    if (!s.share?.active) return
-    const timer = setTimeout(
-      () => redraw((x) => x + 1),
-      Math.max(0, s.share.expires - Date.now() + 1),
-    )
-    return () => clearTimeout(timer)
-  }, [s.share])
   return (
     <main className="viewer sheet">
       <small>星屿　/　user-b</small>

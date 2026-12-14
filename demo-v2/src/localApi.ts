@@ -147,74 +147,138 @@ export function useRead<T>(path: string, recipient = false) {
   return { data, status, refresh }
 }
 
+// /api/state currently serves only Principal("local", "user-a").
+function prefix(chat: string) {
+  return 'local.pending.local.user-a.' + encodeURIComponent(chat) + '.'
+}
+function received(data: State, op: string) {
+  return (
+    data.messages.some((m) => m.op === op) ||
+    data.receipts.some((r) => r.op === op)
+  )
+}
+
+// Each confirmed intent has its own immutable record. Never write back a
+// filtered array from a potentially older snapshot in another window.
+function reconcile(data: State) {
+  const scope = prefix(data.chat)
+  const legacy = 'local.pending.' + data.chat
+  const saved = sessionStorage.getItem(legacy)
+  if (saved) {
+    for (const c of JSON.parse(saved) as Command[]) {
+      if (!received(data, c.op) && !localStorage.getItem(scope + c.op))
+        localStorage.setItem(scope + c.op, JSON.stringify(c))
+    }
+    sessionStorage.removeItem(legacy)
+  }
+  const left: Command[] = []
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(scope)) continue
+    const op = key.slice(scope.length)
+    if (received(data, op)) {
+      localStorage.removeItem(key)
+      continue
+    }
+    const raw = localStorage.getItem(key)
+    if (!raw) continue
+    try {
+      const c = JSON.parse(raw)
+      if (c?.op === op && typeof c.action === 'string') left.push(c)
+    } catch {
+      // Keep a damaged record separate from recoverable operations.
+      continue
+    }
+  }
+  return left
+}
+
 export function useOwner() {
   const { data, status, refresh } = useRead<State>('/api/state')
   const [error, warn] = useState('')
-  type Pending = Command
-  const slot = 'local.pending.' + data?.chat
-  const [pending, save] = useState<Pending[]>([])
-  useEffect(() => {
+  const [queue, save] = useState<{ chat: string; items: Command[] }>()
+  const pending = data && queue?.chat === data.chat ? queue.items : []
+  const sync = useCallback(() => {
+    if (!data) return
     try {
-      save(JSON.parse(sessionStorage.getItem(slot) || '[]'))
+      const items = reconcile(data)
+      save({ chat: data.chat, items })
+      if (!items.length)
+        warn((msg) => (msg.startsWith('未收到回执') ? '' : msg))
     } catch {
-      save([])
+      warn('无法读取或保存待核对操作')
     }
-  }, [slot])
-  const sending = useRef(false)
-  const loaded = useRef(slot)
-  function persist(items: Pending[]) {
-    sessionStorage.setItem(slot, JSON.stringify(items))
-    save(items)
-  }
+  }, [data])
   useEffect(() => {
-    if (loaded.current !== slot) {
-      loaded.current = slot
-      return
+    sync()
+    function changed(e: StorageEvent) {
+      if (data && (!e.key || e.key.startsWith(prefix(data.chat)))) sync()
     }
-    if (!data || !pending.length) return
-    const left = pending.filter(
-      (c) =>
-        !data.messages.some((m) => m.op === c.op) &&
-        !data.receipts.some((r) => r.op === c.op),
-    )
-    if (left.length !== pending.length) {
-      try {
-        persist(left)
-        warn('')
-      } catch {
-        warn('无法保存回执')
-      }
-    }
-  }, [data, pending, slot])
-  async function send(c: Command) {
-    if (sending.current || status !== '已连接') return
-    const tracked = c.action !== 'preview'
-    const rest = pending.filter((p) => p.op !== c.op)
-    if (tracked) {
-      try {
-        persist([...rest, c])
-      } catch {
-        warn('无法保存操作标识，尚未发送')
-        return
-      }
-    }
-    sending.current = true
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [data, sync])
+
+  const sending = useRef(new Set<string>())
+  async function send(c: Command, retry = false) {
+    if (sending.current.has(c.op) || !data || status !== '已连接') return
+    sending.current.add(c.op)
     warn('')
     try {
-      const reply = await api<Preview>('/api/action', c)
-      if (c.action === 'unshare') channel?.postMessage(c.share)
-      await refresh()
-      return reply
+      if (c.action === 'preview') return await api<Preview>('/api/action', c)
+      const key = prefix(data.chat) + c.op
+      const existing = localStorage.getItem(key)
+      if (received(data, c.op) || (retry && !existing)) return
+      // Persist before yielding, even if this tab closes while acquiring the lock.
+      if (!existing) localStorage.setItem(key, JSON.stringify(c))
+      sync()
+      return await navigator.locks.request(
+        key,
+        { ifAvailable: true },
+        async (lock) => {
+          if (!lock) return
+          const raw = localStorage.getItem(key)
+          if (!raw) return
+          const command: Command = JSON.parse(raw)
+          // A polling response may be stale, and another tab may already have
+          // received this operation. Check under the lock even on first submit.
+          let latest: State
+          try {
+            latest = await api<State>('/api/state')
+          } catch {
+            warn('未收到回执，请核对原操作')
+            void refresh()
+            return
+          }
+          if (latest.chat !== data.chat || received(latest, c.op)) {
+            await refresh()
+            return
+          }
+          if (localStorage.getItem(key) !== raw) return
+          try {
+            const reply = await api<Preview>('/api/action', command)
+            if (command.action === 'unshare')
+              channel?.postMessage(command.share)
+            await refresh()
+            return reply
+          } catch (e) {
+            if (e instanceof Refused) {
+              localStorage.removeItem(key)
+              sync()
+              warn(e.message)
+            } else {
+              warn('未收到回执，请核对原操作')
+              refresh()
+            }
+          }
+        },
+      )
     } catch (e) {
-      if (e instanceof Refused) {
-        if (tracked) persist(rest)
-        warn(e.message)
-      } else {
-        warn(tracked ? '未收到回执，请核对原操作' : '预览失败，请重新核对')
-        refresh()
-      }
+      warn(
+        c.action === 'preview'
+          ? '预览失败，请重新核对'
+          : '无法保存或锁定操作，尚未发送',
+      )
     } finally {
-      sending.current = false
+      sending.current.delete(c.op)
     }
   }
   return { data, status, refresh, error, pending, send }

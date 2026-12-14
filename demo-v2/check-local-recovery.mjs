@@ -34,7 +34,11 @@ async function stop() {
 try {
   const url = await start(0)
   browser = await chromium.launch({ channel: 'chrome' })
-  const p = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  })
+  context.setDefaultTimeout(6000)
+  const p = await context.newPage()
   p.setDefaultTimeout(6000)
   const input = p.getByRole('textbox')
   const click = (name) => p.getByRole('button', { name, exact: true }).click()
@@ -44,7 +48,7 @@ try {
   }
   const action = '**/api/action'
   const state = async () =>
-    await (await p.request.get(new URL('/api/state', url).href)).json()
+    await (await context.request.get(new URL('/api/state', url).href)).json()
   await p.goto(url.href + '?view=mobile')
   await input.fill('丢失回执')
   await p.route(action, lost, { times: 1 })
@@ -104,6 +108,8 @@ try {
   await click('委派专家')
   await p.getByRole('checkbox').check()
   await click('确认委派')
+  await p.getByText('确认委派').waitFor({ state: 'hidden' })
+  assert.equal((await state()).tasks.length, 2)
   await p.goto(url.href + '?view=desktop')
   async function retryControl(name) {
     await click(name)
@@ -134,6 +140,107 @@ try {
   await retryControl('预览分享')
   assert.equal((await state()).shares.length, 1)
   console.log('PASS · 批准与分享重试沿用原编号和期限')
+
+  const attempts = []
+  await context.route(action, async (route) => {
+    if (route.request().postDataJSON().action === 'preview')
+      return route.continue()
+    attempts.push(route.request().postDataJSON())
+    if (attempts.length <= 3) return route.abort()
+    await route.continue()
+  })
+  await click('预览分享')
+  await click('确认分享')
+  await p.getByText(/未收到回执/).waitFor()
+  await p.close()
+  const open = async () => {
+    const page = await context.newPage()
+    await page.goto(url.href + '?view=mobile')
+    await page.getByRole('textbox').waitFor()
+    return page
+  }
+  const a = await open(),
+    b = await open()
+  const retry = (page) => page.getByRole('button', { name: '按原操作重试' })
+  await Promise.all([retry(a).waitFor(), retry(b).waitFor()])
+  assert.equal(attempts.length, 1)
+  await b.getByRole('textbox').fill('独立草稿')
+  assert.equal(await a.getByRole('textbox').inputValue(), '')
+  await Promise.all(
+    [a, b].map(async (page, i) => {
+      await page.getByRole('textbox').fill('新消息' + i)
+      await page.getByRole('button', { name: '发送', exact: true }).click()
+      await page.getByText(/未收到回执/).waitFor()
+      await page.getByRole('textbox').fill('后续草稿' + i)
+    }),
+  )
+  await Promise.all([a, b].map((page) => retry(page).nth(2).waitFor()))
+  await stop()
+  await a.getByText(/上次同步/).waitFor()
+  assert.equal(await retry(a).count(), 3)
+  assert(await retry(a).first().isDisabled())
+  await start(url.port)
+  await Promise.all(
+    [a, b].map((page) => page.getByText('已连接', { exact: true }).waitFor()),
+  )
+  assert.equal(attempts.length, 3)
+  const button = (page, cmd) =>
+    page
+      .locator('.local-alert span')
+      .filter({ hasText: cmd.op.slice(0, 8) })
+      .getByText('按原操作重试')
+  // A different synthetic chat at the same origin must not inherit either queue or draft.
+  const other = await context.newPage()
+  await other.route('**/api/state', async (route) => {
+    const snapshot = await state()
+    await route.fulfill({
+      json: { ...snapshot, chat: 'different-chat', messages: [], tasks: [] },
+    })
+  })
+  await other.goto(url.href + '?view=mobile')
+  await other.getByRole('textbox').waitFor()
+  assert.equal(await retry(other).count(), 0)
+  assert.equal(await other.getByRole('textbox').inputValue(), '')
+  await other.close()
+  const original = attempts[0]
+  // Both windows explicitly retry the same confirmed share.
+  await Promise.all(
+    [a, b].map((page) => button(page, original).evaluate((el) => el.click())),
+  )
+  await Promise.all(
+    [a, b].map((page) => button(page, original).waitFor({ state: 'hidden' })),
+  )
+  assert.equal(attempts.length, 4)
+  assert.deepEqual(attempts[3], original)
+  assert.equal((await state()).shares.length, 2)
+  // A receipt appears while the tab still holds its stale retry button.
+  await a.route('**/api/state', (route) => route.abort())
+  await button(a, attempts[1]).click()
+  await a.getByText(/上次同步/).waitFor()
+  assert.equal(attempts.length, 4)
+  assert.equal(await retry(a).count(), 2)
+  await a.unroute('**/api/state')
+  await a.getByText('已连接', { exact: true }).waitFor()
+  const accepted = await context.request.post(
+    new URL('/api/action', url).href,
+    {
+      headers: { Origin: url.origin },
+      data: attempts[1],
+    },
+  )
+  assert(accepted.ok())
+  await button(a, attempts[1]).waitFor({ state: 'hidden' })
+  assert.equal(attempts.length, 4)
+  await button(a, attempts[2]).click()
+  await Promise.all(
+    [a, b].map((page) => retry(page).first().waitFor({ state: 'hidden' })),
+  )
+  assert.equal(attempts.length, 5)
+  assert.deepEqual(attempts[4], attempts[2])
+  assert.equal((await state()).messages.length, 7)
+  assert.equal(await a.getByRole('textbox').inputValue(), '后续草稿0')
+  assert.equal(await b.getByRole('textbox').inputValue(), '后续草稿1')
+  console.log('PASS · 关窗重开、双窗并发、断线保留、对账和独立草稿')
   console.log('PASS · 丢回执、后续编辑、原操作重试、进程停启与单次执行')
 } finally {
   await browser?.close()

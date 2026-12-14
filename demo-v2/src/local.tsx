@@ -340,7 +340,7 @@ function Owner() {
               {' '}
               · {c.action} {c.op.slice(0, 8)} 待核对{' '}
               <button onClick={refresh}>核对回执</button>
-              <button disabled={!online} onClick={() => send(c)}>
+              <button disabled={!online} onClick={() => send(c, true)}>
                 按原操作重试
               </button>
             </span>
