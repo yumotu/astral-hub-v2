@@ -73,6 +73,16 @@ class Intent:
 
 
 @dataclass(frozen=True)
+class Approval:
+    request_id: str
+    device: str
+    action: str
+    scope: str
+    status: str
+    expires: Optional[int]
+
+
+@dataclass(frozen=True)
 class Snapshot:
     task_id: str
     run_id: str
@@ -81,6 +91,8 @@ class Snapshot:
     detail: str
     result: Optional[str]
     sources: tuple[str, ...]
+    cancel_requested: bool = False
+    approval: Optional[Approval] = None
 
 
 class IntentConflict(ValueError):
@@ -95,10 +107,13 @@ class SequenceGap(ValueError):
 
 _SELECT = """
     SELECT t.task_id, r.run_id, e.seq, e.state, e.detail,
-           a.reference, a.sources, r.uncertain
+           a.reference, a.sources, r.uncertain, r.cancel_requested,
+           g.request_id, g.device, g.action, g.scope, g.status, g.expires
     FROM projects p JOIN operations o USING(instance, account, project)
     JOIN tasks t USING(task_id) JOIN runs r USING(task_id)
     JOIN events e USING(run_id)
+    LEFT JOIN approvals g ON g.rowid=(
+        SELECT MAX(rowid) FROM approvals WHERE run_id=r.run_id)
     LEFT JOIN results a ON a.run_id=r.run_id AND e.state IN ('completed','conflict')
     WHERE p.instance=? AND p.account=? AND p.project=?
 """
@@ -106,9 +121,24 @@ _LATEST = " AND e.seq=(SELECT MAX(seq) FROM events WHERE run_id=r.run_id)"
 _TERMINAL = ("completed", "failed", "cancelled")
 
 
-def _snapshot(row, *, historical=False):
-    state = "unknown" if row[7] and not historical else row[3]
-    return Snapshot(*row[:3], state, row[4], row[5], tuple(json.loads(row[6])) if row[6] else ())
+def _snapshot(row, now=None):
+    # Worker history has no local control overlay and never borrows future approvals.
+    state = row[3]
+    approval = None
+    cancel = False
+    if now is not None:
+        cancel = bool(row[8])
+        if row[9]:
+            status = row[13]
+            if status == "approved" and now >= row[14]:
+                status = "expired"
+            approval = Approval(*row[9:13], status, row[14])
+            if state == "running" and status in ("pending", "expired", "revoked", "rejected"):
+                state = "waiting"
+        if row[7]:
+            state = "unknown"
+    return Snapshot(*row[:3], state, row[4], row[5],
+                    tuple(json.loads(row[6])) if row[6] else (), cancel, approval)
 
 
 def _append(db, run_id, seq, state, detail=""):
@@ -120,6 +150,11 @@ class Project:
     store: "Store"
     owner: "Principal"
     name: str
+
+    @property
+    def controls(self):
+        from .sharing import ProjectControls
+        return ProjectControls(self)
 
     def _scope(self, db):
         key = (self.owner.instance, self.owner.account, self.name)
@@ -133,7 +168,7 @@ class Project:
                          (*self._scope(db), identifier(task_id))).fetchone()
         if not row:
             raise PermissionError("Task unavailable")
-        return _snapshot(row)
+        return _snapshot(row, self.store.clock())
 
     def _operation(self, db, action, operation_id):
         key = (*self._scope(db), identifier(action), identifier(operation_id))
@@ -176,12 +211,13 @@ class Project:
             if expert is not None:
                 sql += " AND t.expert=?"
                 args += (identifier(expert),)
-            return [_snapshot(row) for row in db.execute(sql + " ORDER BY t.rowid", args)]
+            now = self.store.clock()
+            return [_snapshot(row, now) for row in db.execute(sql + " ORDER BY t.rowid", args)]
 
     def events(self, task_id, after=0) -> list[Snapshot]:
         with self.store._transaction() as db:
             current = self._task(db, task_id)
-            return [_snapshot(row, historical=True) for row in db.execute(
+            return [_snapshot(row) for row in db.execute(
                 _SELECT + " AND r.run_id=? AND e.seq>? ORDER BY e.seq",
                 (*self._scope(db), current.run_id, after))]
 
@@ -198,7 +234,7 @@ class Project:
         """A failed lookup is local uncertainty, never a worker sequence number."""
         with self.store._transaction(write=True) as db:
             current = self._task(db, observed.task_id)
-            if current == observed and current.state == "running":
+            if current == observed and current.state in ("running", "waiting"):
                 db.execute("UPDATE runs SET uncertain=1 WHERE run_id=?", (current.run_id,))
                 return self._task(db, observed.task_id)
             return current
@@ -215,7 +251,8 @@ class Project:
             raise ValueError("Unexpected result")
         with self.store._transaction(write=True) as db:
             current = self._task(db, task_id)
-            if run_id != current.run_id or current.state == "queued":
+            if run_id != current.run_id or (current.state == "queued" and not (
+                    current.cancel_requested and state == "cancelled")):
                 raise PermissionError("Run unavailable")
             if seq < current.seq or current.state == "conflict":
                 return current

@@ -1,10 +1,14 @@
 """Private PA conversations. Only trusted host code constructs a Principal."""
 import sqlite3
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 from uuid import uuid4
 
+from .controls import CONTROL_SCHEMA
+from .sharing import SHARE_SCHEMA, Inbox
 from .delegation import Project, PROJECT_SCHEMA, identifier
 
 
@@ -53,6 +57,10 @@ _SCHEMA = (
 @dataclass(frozen=True)
 class Store:
     path: Path
+    clock: Callable[[], float] = time.time
+
+    def inbox(self, owner: Principal):
+        return Inbox(self, owner)
 
     @contextmanager
     def _transaction(self, *, write=False, initialize=False):
@@ -71,13 +79,18 @@ class Store:
                     db.execute("PRAGMA application_id=1095976018")
                     db.execute("PRAGMA user_version=1")
                     version = 1
-                if version not in (1, 2) or db.execute("PRAGMA application_id").fetchone()[0] != 1095976018:
+                if version not in (1, 2, 3) or db.execute("PRAGMA application_id").fetchone()[0] != 1095976018:
                     raise ValueError("Unsupported database")
                 if initialize and version == 1:
                     for statement in PROJECT_SCHEMA:
                         db.execute(statement)
                     db.execute("PRAGMA user_version=2")
-                elif version != 2:
+                    version = 2
+                if initialize and version == 2:
+                    for statement in CONTROL_SCHEMA + SHARE_SCHEMA:
+                        db.execute(statement)
+                    db.execute("PRAGMA user_version=3")
+                elif version != 3:
                     raise ValueError("Initialize before using the database")
                 yield db
         finally:
