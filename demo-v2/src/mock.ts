@@ -130,6 +130,19 @@ const key = 'astral-v2-demo-2'
 const lifetime = 600000
 const remainingKey = (id: string) => key + '.remaining.' + id
 const expiredKey = (id: string) => key + '.expired.' + id
+// A closing document cannot await a lock. Keep its writes separate so a
+// delayed checkpoint cannot replace a shorter one from another window.
+const documentId = crypto.randomUUID()
+function checkpoints(id: string) {
+  const base = remainingKey(id)
+  // Include the single shared key used by earlier demos.
+  return Object.keys(localStorage).filter(
+    (k) => k === base || k.startsWith(base + '.'),
+  )
+}
+function clearCheckpoints(id: string) {
+  for (const k of checkpoints(id)) localStorage.removeItem(k)
+}
 let expiryTimer: number | undefined
 let deadline: { id: string; end: number } | undefined
 function read(): Model {
@@ -147,7 +160,9 @@ function checkExpiry() {
   const grant = current.share
   if (!grant?.active) return
   const now = performance.now()
-  const cap = Number(localStorage.getItem(remainingKey(grant.id)) ?? lifetime)
+  let cap = lifetime
+  for (const k of checkpoints(grant.id))
+    cap = Math.min(cap, Number(localStorage.getItem(k) ?? lifetime))
   const end = now + Math.min(cap, grant.expires - Date.now())
   if (deadline?.id !== grant.id) deadline = { id: grant.id, end }
   else deadline.end = Math.min(deadline.end, end)
@@ -164,7 +179,7 @@ function checkExpiry() {
     if (s.share?.id === grant.id) s.share.active = false
   }).then(() => {
     localStorage.removeItem(expiredKey(grant.id))
-    localStorage.removeItem(remainingKey(grant.id))
+    clearCheckpoints(grant.id)
   })
 }
 function refresh() {
@@ -182,13 +197,16 @@ window.addEventListener('storage', (e) => {
 })
 // performance.now() resets on navigation. Carry only a tighter upper bound
 // into the next document, keeping the original absolute expiry in force.
-function checkpoint() {
-  refresh()
+function saveRemaining() {
   const grant = current.share
   if (!grant?.active || deadline?.id !== grant.id) return
   const left = Math.max(0, deadline.end - performance.now())
-  if (left < grant.expires - Date.now() - 1)
-    localStorage.setItem(remainingKey(grant.id), String(left))
+  const k = remainingKey(grant.id) + '.' + documentId
+  localStorage.setItem(k, String(left))
+}
+function checkpoint() {
+  refresh()
+  saveRemaining()
 }
 window.addEventListener('pagehide', checkpoint)
 window.addEventListener('pageshow', refresh)
@@ -210,8 +228,11 @@ export async function update(change: (s: Model) => void) {
   await navigator.locks.request(key, () => {
     const s = read()
     if (epoch !== s.epoch) return
+    const previous = s.share?.id
     change(s)
     localStorage.setItem(key, JSON.stringify(s))
+    if (previous && (!s.share?.active || s.share.id !== previous))
+      clearCheckpoints(previous)
     refresh()
   })
 }
@@ -287,6 +308,8 @@ export function share(active: boolean) {
 }
 setInterval(() => {
   checkExpiry()
+  // Renderer crashes can skip both pagehide and visibilitychange.
+  saveRemaining()
   if (location.hash.startsWith('#share=')) return
   if (!current.start) return
   const elapsed = Date.now() - current.start
