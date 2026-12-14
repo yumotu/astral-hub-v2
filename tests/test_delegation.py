@@ -63,7 +63,7 @@ class DelegationTests(unittest.TestCase):
         old.provision_project(self.owner, "p1")
         old.project(self.owner, "p1").confirm(ACTION, "o1", INTENT)
         with old._transaction() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (4,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (5,))
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_s03_concurrent_confirm_lost_response_and_conflicts(self):

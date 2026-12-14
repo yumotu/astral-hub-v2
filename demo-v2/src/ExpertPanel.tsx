@@ -396,7 +396,7 @@ export function ExpertPanel({
           <ScopePicker data={data} scope={scope} choose={choose} />
           <p>
             <BookOpen />
-            本次选择将用于下一次委派
+            此处管理偏好，不改变对话专家
           </p>
           <button onClick={open}>
             查看获准任务

@@ -270,4 +270,4 @@ class ExpertTests(unittest.TestCase):
             db.execute("DROP TABLE preferences")
         store.initialize()
         with store._transaction() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (4,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (5,))

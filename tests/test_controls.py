@@ -280,7 +280,7 @@ assert len(c.writes(t)) == 1
         self.assertEqual((task.result, task.sources, task.cancel_requested), ("result", INTENT.sources, False))
         project.controls.publish("pub", "t", "标题", "正文")
         with store._transaction() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (4,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (5,))
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_rollback_between_effect_and_consumption(self):

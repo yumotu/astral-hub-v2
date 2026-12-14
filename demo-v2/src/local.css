@@ -118,3 +118,98 @@
 .local .result-text {
   white-space: pre-line;
 }
+.local .thread-links {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.local .thread-links button {
+  width: 100%;
+  text-align: left;
+}
+.local .thread-links em {
+  font-style: normal;
+  font-size: 12px;
+  margin-left: auto;
+}
+.local .thread-links span,
+.local .thread-title {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.local .thread-title {
+  max-width: min(36vw, 26rem);
+}
+.local .delegation-scope {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.local .expert-picker {
+  position: relative;
+}
+.local .expert-picker .expert-trigger {
+  border-radius: 12px;
+  background: var(--bg-paper);
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.local .expert-trigger svg {
+  width: 15px;
+  height: 15px;
+}
+.local .expert-menu {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 10px);
+  left: -6px;
+  width: min(310px, 100vw - 64px);
+  max-height: min(43dvh, 370px);
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  background: white;
+  padding: 16px;
+  border-radius: 18px;
+  box-shadow: 0 6px 32px #3029191a;
+}
+.local .expert-menu p {
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.6;
+  margin: 5px 0 12px;
+}
+.local .expert-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  border-radius: 12px;
+  min-height: 44px;
+  margin-top: 3px;
+  gap: 12px;
+}
+.local .expert-menu button[aria-pressed='true'] {
+  background: #efeee8;
+  color: var(--ink-primary);
+}
+.local .expert-menu small {
+  display: block;
+  margin-top: 3px;
+}
+.local .expert-menu button svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.local .writebox {
+  position: relative;
+}
+.local .expert-menu.mentions {
+  left: 0;
+  width: min(360px, 100%);
+}
+.local .mentions [aria-selected='true'] {
+  background: #efeee8;
+  color: var(--ink-primary);
+}
+.local .mentions button:hover {
+  background: var(--bg-paper);
+}

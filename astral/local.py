@@ -41,26 +41,28 @@ class Local:
         self.inbox = self.store.inbox(RECIPIENT)
         self.executor = CountingExecutor(directory / "effects.sqlite")
         self.executor.initialize()
-        with self.store._transaction(write=True) as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS local_messages(
-                chat_id TEXT, position INTEGER, op TEXT, mode TEXT, task TEXT UNIQUE,
-                PRIMARY KEY(chat_id, op), FOREIGN KEY(chat_id,position)
-                REFERENCES messages(chat_id,position), FOREIGN KEY(task) REFERENCES tasks(task_id))""")
 
-    def _message(self, op, text, mode, project="p1", expert="e1", revision=0):
+    def _message(self, op, text, mode, project="p1", expert="e1", revision=0, thread="main"):
         # One commit binds the original PA message to the unique accepted task.
         with self.store._transaction(write=True) as db:
             key = (self.chat.chat_id, op)
-            old = db.execute("""SELECT position, body, mode, task FROM local_messages
+            old = db.execute("""SELECT position, body, mode, task, thread FROM local_messages
                 JOIN messages USING(chat_id,position) WHERE chat_id=? AND op=?""", key).fetchone()
             if old:
-                if old[1:3] != (text, mode):
+                if old[1:3] != (text, mode) or old[4] != thread:
                     raise IntentConflict(op)
                 if old[3] and self._binding(db, old[3]) != (project, expert, revision):
                     raise IntentConflict(op)
                 return dict(position=old[0], task=old[3])
             task = None
             if mode:
+                # BEGIN IMMEDIATE serializes concurrent first confirmations. A cancelled
+                # run still binds its thread. Mixed legacy history stays readable only.
+                other = db.execute("""SELECT 1 FROM local_messages m JOIN tasks t ON t.task_id=m.task
+                    WHERE m.chat_id=? AND m.thread=? AND t.expert<>? LIMIT 1""",
+                                   (self.chat.chat_id, thread, expert)).fetchone()
+                if other:
+                    raise IntentConflict(op)
                 self.experts._scope(db, expert, project)
                 if revision and not self.experts.recall(db, expert, project, revision):
                     raise PermissionError
@@ -71,8 +73,8 @@ class Local:
                 db.execute("INSERT INTO expert_inputs(run_id,revision) VALUES (?,?)",
                            (accepted.run_id, revision))
             pos = self.pa._send(db, self.chat.chat_id, text)
-            db.execute("INSERT INTO local_messages VALUES (?,?,?,?,?)",
-                       (self.chat.chat_id, pos, op, mode, task))
+            db.execute("INSERT INTO local_messages(chat_id,position,op,mode,task,thread) VALUES (?,?,?,?,?,?)",
+                       (self.chat.chat_id, pos, op, mode, task, thread))
             return dict(position=pos, task=task)
 
     def _binding(self, db, task):
@@ -100,6 +102,8 @@ class Local:
             raise ValueError
         action = data["action"]
         fields = {"action", "op", *FIELDS.get(action, "").split()}
+        if action in ("delegate", "message") and "thread" in data:
+            fields.add("thread")
         if action == "delegate" and "project" in data:
             fields.update(("project", "expert", "revision"))
         if action not in FIELDS or set(data) != fields:
@@ -120,7 +124,8 @@ class Local:
                 if action == "delegate" and data["mode"] not in ("read", "approval"):
                     raise ValueError
                 return self._message(op, data["text"], data.get("mode"), data.get("project", "p1"),
-                                     data.get("expert", "e1"), data.get("revision", 0))
+                                     data.get("expert", "e1"), data.get("revision", 0),
+                                     data.get("thread", "main"))
             c = self._controls(task, data.get("share"))
             if action in ("preview", "share"):
                 snapshot = c.project.snapshot(task)
@@ -146,9 +151,9 @@ class Local:
 
     def _messages(self):
         with self.store._transaction() as db:
-            return [dict(position=p, text=text, time=t, op=op, task=task, mode=mode)
-                    for p, text, t, op, task, mode in db.execute("""SELECT position,body,
-                    created_at,op,task,mode FROM messages JOIN local_messages USING(chat_id,position)
+            return [dict(position=p, text=text, time=t, op=op, task=task, mode=mode, thread=thread)
+                    for p, text, t, op, task, mode, thread in db.execute("""SELECT position,body,
+                    created_at,op,task,mode,thread FROM messages JOIN local_messages USING(chat_id,position)
                     WHERE chat_id=? ORDER BY position""", (self.chat.chat_id,))]
 
     def tick(self):

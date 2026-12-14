@@ -45,7 +45,10 @@ const see = (p, text) =>
   p.getByText(text).filter({ visible: true }).first().waitFor()
 async function shot(p, file) {
   if (process.env.PREVIEW_DIR)
-    await p.screenshot({ path: join(process.env.PREVIEW_DIR, file + '.png') })
+    await p.screenshot({
+      path: join(process.env.PREVIEW_DIR, file + '.png'),
+      animations: 'disabled',
+    })
   assert.ok(
     await p.evaluate(() =>
       [...document.querySelectorAll('.scroll, .sheet, .reading')].every(
@@ -104,10 +107,43 @@ try {
   await see(desktop, '资料研究员 · e2')
   await see(desktop, '尚未记录')
   const text = phone.getByLabel('PA 消息')
+  const option = (p, id) => p.getByRole('option').filter({ hasText: id })
+  await text.fill('/')
+  await option(phone, 'e2').waitFor()
+  await text.press('Escape')
+  assert.equal(await phone.getByRole('listbox').count(), 0)
+  await text.fill('/@')
+  await text.press('ArrowDown')
+  assert.equal(await option(phone, 'e2').getAttribute('aria-selected'), 'true')
+  await shot(phone, 'expert-mention')
+  await text.press('Enter')
+  assert.equal(await text.inputValue(), '')
+  await text.fill('键盘委派')
+  await text.press('Enter')
+  await see(phone, '本对话固定由 e2')
+  await click(phone, '退回草稿')
+  await click(phone, '取消本次委派')
+  assert.equal(await text.inputValue(), '键盘委派')
+  await text.fill('@e99 未知专家')
+  await text.press('Enter')
+  await see(phone, '没有匹配的专家')
+  assert.equal((await state()).messages.length, 0)
+  assert.equal((await state()).tasks.length, 0)
   async function prepare(task, expert, project) {
     await text.fill(task)
-    await click(phone, '委派专家')
-    await phone.getByLabel('执行专家').selectOption(expert)
+    if (await button(phone, '查看固定专家').count()) {
+      assert.match(
+        await button(phone, '查看固定专家').innerText(),
+        new RegExp(expert),
+      )
+      await click(phone, '委派专家')
+    } else {
+      await click(phone, '选择专家')
+      await button(phone, '选择 e2').waitFor()
+      await shot(phone, 'expert-picker')
+      await click(phone, '选择 ' + expert)
+      await click(phone, '发送')
+    }
     await phone.getByLabel('项目范围').selectOption(project)
   }
   async function send() {
@@ -115,10 +151,18 @@ try {
     await button(phone, '确认委派').waitFor({ state: 'hidden' })
   }
   await prepare('原始对照', 'e1', 'p1')
+  await click(desktop, '个人助手')
+  const desktopText = desktop.getByLabel('PA 消息')
+  await desktopText.fill('@e2 另一个窗口的委派')
+  await desktopText.press('Tab')
+  await see(desktop, '本对话固定由 e2')
   await phone.getByLabel(/使用项目偏好/).check()
   await see(phone, '本地执行器不可用')
   await shot(phone, 'scope')
   await send()
+  await see(desktop, '其他窗口已固定专家')
+  assert.ok(await button(desktop, '确认委派').isDisabled())
+  await click(desktop, '退回草稿')
   const queued = (await state()).tasks[0]
   assert.equal(queued.calls, 0)
   await stop()
@@ -137,13 +181,57 @@ try {
   await shot(desktop, 'expert-result')
   await click(desktop, '回到对话')
   await see(desktop, '原始对照')
-  await prepare('另一个项目', 'e1', 'p2')
+  await desktopText.fill('@e2 错误的对象')
+  await desktopText.press('Enter')
+  await see(desktop, '本对话已固定 e1')
+  assert.equal(await button(desktop, '确认委派').count(), 0)
+  assert.equal((await state()).messages.length, 1)
+  await desktopText.fill('/@e1 另一个项目')
+  await shot(desktop, 'desktop-mention')
+  await desktopText.press('Enter')
+  await desktop.getByLabel('项目范围').selectOption('p2')
+  await see(desktop, '本次不使用项目偏好')
+  await click(desktop, '确认委派')
+  await see(phone, '另一个项目')
+  await text.fill('@')
+  assert.equal(await option(phone, 'e2').count(), 0)
+  await option(phone, 'e1').click()
+  await text.fill('同专家再委派')
+  await text.press('Enter')
+  await phone.getByLabel('项目范围').selectOption('p2')
   await see(phone, '本次不使用项目偏好')
-  await send()
-  await prepare('另一个身份', 'e2', 'p1')
+  await click(phone, '退回草稿')
+  await click(phone, '取消本次委派')
+  await text.fill('主对话草稿')
+  await click(phone, '查看固定专家')
+  await see(phone, '本对话已固定')
+  assert.equal(await button(phone, '选择 e2').count(), 0)
+  await shot(phone, 'expert-locked')
+  await click(phone.locator('.expert-menu'), '新建对话')
+  assert.equal(await text.inputValue(), '')
+  await text.fill('@e2 另一个身份')
+  await option(phone, 'e2').click()
+  assert.equal(await text.inputValue(), '另一个身份')
+  await see(phone, '本对话固定由 e2')
   await see(phone, '本次不使用项目偏好')
   await send()
   await text.fill('保留草稿')
+  await phone.reload()
+  await button(phone, '查看固定专家').waitFor()
+  assert.match(await button(phone, '查看固定专家').innerText(), /e2/)
+  assert.equal(await phone.locator('.bubble').count(), 1)
+  await desktop.locator('nav button').filter({ hasText: '另一个身份' }).click()
+  await desktop.locator('.bubble').filter({ hasText: '另一个身份' }).waitFor()
+  await shot(desktop, 'expert-thread')
+  await click(desktop, '工作台')
+  await desktop.locator('.local-row').filter({ hasText: '原始对照' }).click()
+  await click(desktop, '回到对话')
+  await desktop.locator('.bubble').filter({ hasText: '原始对照' }).waitFor()
+  assert.equal(
+    await desktop.locator('.bubble').filter({ hasText: '另一个身份' }).count(),
+    0,
+  )
+
   await click(phone, '导航')
   await click(phone, '专家')
   await see(phone, note)
@@ -161,7 +249,12 @@ try {
   await click(phone, '关闭')
   await click(phone, '导航')
   await click(phone, '个人助手')
+  assert.equal(await text.inputValue(), '主对话草稿')
+  await click(phone, '导航')
+  await phone.locator('nav button').filter({ hasText: '另一个身份' }).click()
   assert.equal(await text.inputValue(), '保留草稿')
+  await click(phone, '导航')
+  await click(phone, '个人助手')
   await prepare('旧版本确认', 'e1', 'p1')
   await phone.getByLabel(/使用项目偏好/).check()
   await click(desktop, '专家')
@@ -202,9 +295,19 @@ try {
   await click(desktop, '删除偏好')
   await click(desktop, '确认删除')
   await see(desktop, '已删除')
+  await click(phone, '开启新对话')
+  const plain = '/Users/demo/docs 联系 user@example.test'
+  await text.fill(plain)
+  assert.equal(await phone.getByRole('listbox').count(), 0)
+  await text.press('Enter')
+  await see(phone, '消息已保存')
   await stop()
   await start(url.port)
   const final = await state()
+  assert.deepEqual(
+    final.messages.map((m) => m.text),
+    ['原始对照', '另一个项目', '另一个身份', plain],
+  )
   assert.deepEqual(
     final.tasks.map((t) => [t.project, t.expert, t.calls, t.state]),
     [
@@ -223,7 +326,7 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    'PASS · 模板隔离、两窗修订、双项目、来源回查、草稿和失效清理、暂停恢复',
+    'PASS · 斜杠和 @ 委派、同对话固定专家、模板隔离、两窗修订、双项目、来源回查、草稿和失效清理、暂停恢复',
     browser.version(),
   )
 } finally {

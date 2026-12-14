@@ -6,6 +6,7 @@ import {
   Bell,
   Menu,
   MessageCircle,
+  MessageSquarePlus,
   PanelsTopLeft,
   Send,
   UserRound,
@@ -15,7 +16,14 @@ import { PaParticles } from './components/PaParticles'
 import { useEdgeSwipe } from './hooks/useEdgeSwipe'
 import { useOwner, useRead, id, type Scope, type Command } from './localApi'
 import { Work, Sources, type Context } from './LocalWork'
-import { ExpertPanel, ScopePicker, preference } from './ExpertPanel'
+import {
+  ExpertPicker,
+  MentionList,
+  expertMention,
+  useThreads,
+  type Thread,
+} from './ThreadPicker'
+import { ExpertPanel, preference } from './ExpertPanel'
 import './index.css'
 import './local.css'
 
@@ -48,29 +56,45 @@ function Recipient({ share }: { share: string }) {
 function Chat({
   ctx,
   view,
-  scope,
+  conversation,
+  create,
 }: {
   ctx: Context
   view: (key: string) => void
-  scope: Scope
+  conversation: Thread
+  create: () => void
 }) {
   const { data, send, online } = ctx
-  const slot = 'pa.' + data.chat + '.' + mobile
-  const [entry, set] = useState<{ text: string; op: string }>(() => {
-    try {
-      const saved = sessionStorage.getItem(slot)
-      if (saved) return JSON.parse(saved)
-    } catch {
-      /* storage unavailable */
-    }
-    return { text: '', op: id() }
-  })
+  const { key: thread, expert: locked } = conversation
+  const messages = data.messages.filter((m) => m.thread === thread)
+  const slot =
+    'pa.' + data.chat + '.' + mobile + (thread === 'main' ? '' : '.' + thread)
+  const [project, setProject] = useState('p1')
+  const [entry, set] = useState<{ text: string; op: string; choice?: string }>(
+    () => {
+      try {
+        const saved = sessionStorage.getItem(slot)
+        if (saved) return JSON.parse(saved)
+      } catch {
+        /* storage unavailable */
+      }
+      return { text: '', op: id() }
+    },
+  )
   const input = entry.text
+  const choice = entry.choice || ''
+  const expert = locked || choice
   const [draft, preview] = useState<Command>()
+  const [suggest, show] = useState(false)
+  const [cursor, move] = useState(0)
+  const mention = expertMention(input, data, locked, !!draft)
+  const count = mention?.options.length || 0
+  const active = cursor < count ? cursor : 0
+  const listing = suggest && mention && !mention.issue
   const flow = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
-  function edit(v: string, op = id()) {
-    const entry = { text: v, op }
+  function edit(v: string, op = id(), next = choice) {
+    const entry = { text: v, op, choice: next }
     set(entry)
     try {
       sessionStorage.setItem(slot, JSON.stringify(entry))
@@ -80,41 +104,77 @@ function Chat({
   }
   useLayoutEffect(() => {
     if (flow.current) flow.current.scrollTop = flow.current.scrollHeight
-  }, [data.messages.length, draft])
-  function delegate(text = input.trim() || '请整理所选项目的两份摘要') {
+  }, [messages.length, draft])
+  function delegate(
+    text = input.trim() || '请整理所选项目的两份摘要',
+    executor = choice || locked || 'e1',
+  ) {
     preview({
       action: 'delegate',
       op: id(),
       text,
       mode: 'read',
-      ...scope,
+      thread,
+      expert: executor,
+      project,
       revision: 0,
     })
   }
   const target = draft
     ? { expert: String(draft.expert), project: String(draft.project) }
-    : scope
+    : { expert, project }
+  const mismatched = !!draft && !!locked && draft.expert !== locked
+  function pick(next: string) {
+    edit(input, id(), next)
+    if (draft) preview({ ...draft, op: id(), expert: next, revision: 0 })
+  }
+  function acceptMention(next: string) {
+    if (
+      !mention ||
+      mention.issue ||
+      !mention.options.some((e) => e.id === next)
+    )
+      return
+    edit(mention.task, id(), next)
+    show(false)
+    editor.current?.focus()
+    if (mention.task) delegate(mention.task, next)
+  }
   const item = preference(data, target)
   const eligible = online && !!item?.text && !!(item.rights & 4)
   const stale =
     !!draft?.revision && (!eligible || draft.revision !== item?.revision)
   // Editing always changes the operation identity, even when the text is changed back.
   useLayoutEffect(() => {
-    if (input && data.messages.some((m) => m.op === entry.op)) edit('')
-    if (draft && data.messages.some((m) => m.op === draft.op))
+    if (data.messages.some((m) => m.op === entry.op)) edit('', id(), '')
+    if (draft && data.messages.some((m) => m.op === draft.op)) {
       preview(undefined)
+      if (entry.op !== draft.op && choice) edit(input, entry.op, '')
+    }
   }, [data, draft, entry])
   async function submit(text: string, quick = false) {
+    if (!quick && mention) {
+      if (mention.issue || !suggest) {
+        editor.current?.focus()
+        show(true)
+      } else acceptMention(mention.options[active].id)
+      return
+    }
     if (!text || !online) return
-    if (!draft && /委派|整理.*摘要/.test(text)) {
+    if (
+      !draft &&
+      !quick &&
+      locked !== 'mixed' &&
+      (choice || /委派|整理.*摘要/.test(text))
+    ) {
       delegate(text)
       return
     }
     if (draft && text === draft.text && !quick) return
-    await send({ action: 'message', op: quick ? id() : entry.op, text })
+    await send({ action: 'message', thread, op: quick ? id() : entry.op, text })
   }
   async function confirm() {
-    if (!draft || stale) return
+    if (!draft || stale || mismatched) return
     if (input.trim() === draft.text) edit(input, draft.op)
     await send(draft)
   }
@@ -122,14 +182,14 @@ function Chat({
     <div className="conversation column">
       <div className="scroll chatflow" ref={flow}>
         <div className="reading">
-          {!data.messages.length && !draft && (
+          {!messages.length && !draft && (
             <div className="welcome">
               <PaParticles size={50} />
-              <h2>个人助手</h2>
-              <p>发一条消息，或委派资料研究员整理两份摘要。</p>
+              <h2>{thread === 'main' ? '个人助手' : '新对话'}</h2>
+              <p>选择专家后发送任务，首次确认委派后固定专家。</p>
             </div>
           )}
-          {data.messages.map((m) => (
+          {messages.map((m) => (
             <div
               className="turn user"
               key={m.op}
@@ -139,7 +199,12 @@ function Chat({
               <small>我 · {m.time} UTC</small>
               <div className="bubble">{m.text}</div>
               {m.task ? (
-                <button className="chip receipt" onClick={() => view(m.task!)}>
+                <button
+                  className="chip receipt"
+                  aria-label="查看任务"
+                  onClick={() => view(m.task!)}
+                >
+                  {data.tasks.find((t) => t.task_id === m.task)?.expert} ·
                   查看任务
                   <ArrowUpRight />
                 </button>
@@ -155,13 +220,33 @@ function Chat({
                 委派范围确认
               </h3>
               <p>{draft.text}</p>
-              <ScopePicker
-                data={data}
-                scope={target}
-                choose={(s) =>
-                  preview({ ...draft, ...s, op: id(), revision: 0 })
-                }
-              />
+              <div className="between delegation-scope">
+                <span>资料研究员 · {target.expert}</span>
+                <select
+                  aria-label="项目范围"
+                  value={target.project}
+                  onChange={(e) => {
+                    setProject(e.target.value)
+                    preview({
+                      ...draft,
+                      project: e.target.value,
+                      op: id(),
+                      revision: 0,
+                    })
+                  }}
+                >
+                  {Object.entries(data.projects).map(([key, p]) => (
+                    <option key={key} value={key}>
+                      {p.name} · {key}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {mismatched ? (
+                <p role="alert">其他窗口已固定专家。请退回草稿，或新建对话。</p>
+              ) : (
+                !locked && <p>确认后，本对话固定由 {target.expert} 执行。</p>
+              )}
               <small>仅本次读取并转交以下两份合成摘要 · 成果仅自己可见</small>
               <Sources
                 data={data}
@@ -213,7 +298,11 @@ function Chat({
               </label>
               <button
                 onClick={() => {
-                  edit(String(draft.text))
+                  edit(
+                    String(draft.text),
+                    id(),
+                    mismatched ? '' : String(draft.expert),
+                  )
                   preview(undefined)
                   editor.current?.focus()
                 }}
@@ -221,7 +310,7 @@ function Chat({
                 退回草稿
               </button>
               <button
-                disabled={!online || stale}
+                disabled={!online || stale || mismatched}
                 className="primary"
                 onClick={confirm}
               >
@@ -240,35 +329,102 @@ function Chat({
           >
             另问：明天的计划？
           </button>
-          {!draft && (
-            <button className="chip" onClick={() => delegate()}>
-              <Send />
-              委派专家
+          {locked === 'mixed' ? (
+            <button className="chip" onClick={create}>
+              新建对话后委派
             </button>
+          ) : (
+            !draft &&
+            !mention &&
+            (choice ? (
+              <button className="chip" onClick={() => pick('')}>
+                <X />
+                取消本次委派
+              </button>
+            ) : (
+              <button className="chip" onClick={() => delegate()}>
+                <Send />
+                委派专家
+              </button>
+            ))
           )}
         </div>
-        <div className="writebox">
+        <div
+          className="writebox"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) show(false)
+          }}
+        >
+          {suggest && mention && (
+            <MentionList
+              mention={mention}
+              active={active}
+              choose={acceptMention}
+              create={locked && !draft ? create : undefined}
+            />
+          )}
           <textarea
             ref={editor}
             aria-label="PA 消息"
+            aria-autocomplete="list"
+            aria-controls={listing ? 'expert-options' : undefined}
+            aria-activedescendant={
+              listing ? 'mention-' + mention.options[active].id : undefined
+            }
             rows={mobile ? 1 : 2}
-            placeholder="发消息给星屿…"
+            placeholder={
+              choice
+                ? '输入任务，发送后确认范围…'
+                : '发消息，输入 / 或 @ 委派专家…'
+            }
             value={input}
             maxLength={4000}
-            onChange={(e) => edit(e.target.value)}
+            onFocus={() => show(true)}
+            onChange={(e) => {
+              edit(e.target.value)
+              show(true)
+              move(0)
+            }}
             onKeyDown={(e) => {
-              if (
-                e.key === 'Enter' &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
+              if (e.nativeEvent.isComposing || e.shiftKey) return
+              if (suggest && mention && e.key === 'Escape') {
+                e.preventDefault()
+                show(false)
+              } else if (
+                listing &&
+                (e.key === 'ArrowDown' || e.key === 'ArrowUp')
               ) {
+                e.preventDefault()
+                move(
+                  (active + (e.key === 'ArrowDown' ? 1 : -1) + count) % count,
+                )
+              } else if (listing && e.key === 'Tab') {
+                e.preventDefault()
+                acceptMention(mention.options[active].id)
+              } else if (e.key === 'Enter') {
                 e.preventDefault()
                 submit(input.trim())
               }
             }}
           />
           <div className="between">
-            <small>个人空间 · 本地合成仿真</small>
+            {mention ? (
+              <small>
+                {locked === 'mixed'
+                  ? '历史对话'
+                  : locked
+                    ? '当前专家 · ' + locked
+                    : '选择委派专家'}
+              </small>
+            ) : (
+              <ExpertPicker
+                data={data}
+                selected={locked || String(draft?.expert || choice)}
+                locked={locked}
+                choose={pick}
+                create={create}
+              />
+            )}
             <button
               aria-label="发送"
               className="primary"
@@ -286,6 +442,7 @@ function Chat({
 
 function Owner() {
   const { data, status, send, pending, error, refresh, manage } = useOwner()
+  const { active, threads, switchTo, create } = useThreads(data)
   const [scope, choose] = useState<Scope>({ expert: 'e1', project: 'p1' })
   useLayoutEffect(() => {
     choose({ expert: 'e1', project: 'p1' })
@@ -354,6 +511,8 @@ function Owner() {
     open('right')
   }
   function back(key: string) {
+    const source = data?.messages.find((m) => m.task === key)
+    if (source) switchTo(source.thread)
     navigate('pa')
     requestAnimationFrame(() => {
       const m = document.getElementById(
@@ -371,12 +530,49 @@ function Owner() {
       {[MessageCircle, UserRound, PanelsTopLeft].map((Icon, i) => {
         const p = (Object.keys(pages) as Page[])[i]
         return (
-          <button key={p} aria-pressed={p === page} onClick={() => navigate(p)}>
+          <button
+            key={p}
+            aria-pressed={
+              p === page && (page !== 'pa' || active.key === 'main')
+            }
+            onClick={() => {
+              if (p === 'pa') switchTo('main')
+              navigate(p)
+            }}
+          >
             <Icon />
             {pages[p]}
           </button>
         )
       })}
+      <div className="thread-links">
+        <button
+          onClick={() => {
+            create()
+            navigate('pa')
+          }}
+        >
+          <MessageSquarePlus />
+          新建对话
+        </button>
+        {threads
+          .filter((t) => t.key !== 'main')
+          .reverse()
+          .map((t) => (
+            <button
+              key={t.key}
+              aria-pressed={page === 'pa' && t.key === active.key}
+              onClick={() => {
+                switchTo(t.key)
+                navigate('pa')
+              }}
+            >
+              <MessageCircle />
+              <span>{t.title}</span>
+              {t.expert && <em>{t.expert}</em>}
+            </button>
+          ))}
+      </div>
       <small>
         合成 A · user-a
         <br />
@@ -436,20 +632,36 @@ function Owner() {
               <div className="brand">
                 <PaParticles />
                 <div>
-                  {pages[page]}
+                  <span className="thread-title">
+                    {page === 'pa' && active.key !== 'main'
+                      ? active.title
+                      : pages[page]}
+                  </span>
                   <small>{status}</small>
                 </div>
               </div>
-              <button aria-label="通知台" onClick={right}>
-                <Bell />
-              </button>
+              <div className="flex">
+                {page === 'pa' && (
+                  <button
+                    aria-label="开启新对话"
+                    title="新建对话"
+                    onClick={create}
+                  >
+                    <MessageSquarePlus />
+                  </button>
+                )}
+                <button aria-label="通知台" onClick={right}>
+                  <Bell />
+                </button>
+              </div>
             </header>
             {ctx && (
               <>
                 <div className="column" hidden={page !== 'pa'}>
                   <Chat
-                    scope={scope}
-                    key={ctx.data.chat}
+                    conversation={active}
+                    create={create}
+                    key={ctx.data.chat + ':' + active.key}
                     ctx={ctx}
                     view={view}
                   />

@@ -80,7 +80,7 @@ class Store:
                     db.execute("PRAGMA application_id=1095976018")
                     db.execute("PRAGMA user_version=1")
                     version = 1
-                if version not in (1, 2, 3, 4) or db.execute("PRAGMA application_id").fetchone()[0] != 1095976018:
+                if version not in (1, 2, 3, 4, 5) or db.execute("PRAGMA application_id").fetchone()[0] != 1095976018:
                     raise ValueError("Unsupported database")
                 if initialize and version == 1:
                     for statement in PROJECT_SCHEMA:
@@ -96,7 +96,18 @@ class Store:
                     for statement in EXPERT_SCHEMA:
                         db.execute(statement)
                     db.execute("PRAGMA user_version=4")
-                elif version != 4:
+                    version = 4
+                if initialize and version == 4:
+                    db.execute("""CREATE TABLE IF NOT EXISTS local_messages(
+                        chat_id TEXT, position INTEGER, op TEXT, mode TEXT, task TEXT UNIQUE,
+                        PRIMARY KEY(chat_id, op), FOREIGN KEY(chat_id,position)
+                        REFERENCES messages(chat_id,position), FOREIGN KEY(task) REFERENCES tasks(task_id))""")
+                    columns = {r[1] for r in db.execute("PRAGMA table_info(local_messages)")}
+                    if "thread" not in columns:
+                        db.execute("ALTER TABLE local_messages ADD COLUMN thread TEXT NOT NULL DEFAULT 'main'")
+                    db.execute("CREATE INDEX IF NOT EXISTS messages_by_thread ON local_messages(chat_id,thread)")
+                    db.execute("PRAGMA user_version=5")
+                elif version != 5:
                     raise ValueError("Initialize before using the database")
                 yield db
         finally:

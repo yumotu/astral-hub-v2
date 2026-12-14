@@ -52,6 +52,7 @@ export type State = {
   tasks: Task[]
   sources: Record<string, string>
   messages: {
+    thread: string
     position: number
     text: string
     time: string
