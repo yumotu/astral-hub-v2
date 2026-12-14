@@ -13,8 +13,9 @@ import {
 } from 'lucide-react'
 import { PaParticles } from './components/PaParticles'
 import { useEdgeSwipe } from './hooks/useEdgeSwipe'
-import { useOwner, useRead, id, type Command } from './localApi'
+import { useOwner, useRead, id, type Scope, type Command } from './localApi'
 import { Work, Sources, type Context } from './LocalWork'
+import { ExpertPanel, ScopePicker, preference } from './ExpertPanel'
 import './index.css'
 import './local.css'
 
@@ -44,7 +45,15 @@ function Recipient({ share }: { share: string }) {
   )
 }
 
-function Chat({ ctx, view }: { ctx: Context; view: (key: string) => void }) {
+function Chat({
+  ctx,
+  view,
+  scope,
+}: {
+  ctx: Context
+  view: (key: string) => void
+  scope: Scope
+}) {
   const { data, send, online } = ctx
   const slot = 'pa.' + data.chat + '.' + mobile
   const [entry, set] = useState<{ text: string; op: string }>(() => {
@@ -72,9 +81,23 @@ function Chat({ ctx, view }: { ctx: Context; view: (key: string) => void }) {
   useLayoutEffect(() => {
     if (flow.current) flow.current.scrollTop = flow.current.scrollHeight
   }, [data.messages.length, draft])
-  function delegate(text = input.trim() || '请 e1 整理 p1 的两份摘要') {
-    preview({ action: 'delegate', op: id(), text, mode: 'read' })
+  function delegate(text = input.trim() || '请整理所选项目的两份摘要') {
+    preview({
+      action: 'delegate',
+      op: id(),
+      text,
+      mode: 'read',
+      ...scope,
+      revision: 0,
+    })
   }
+  const target = draft
+    ? { expert: String(draft.expert), project: String(draft.project) }
+    : scope
+  const item = preference(data, target)
+  const eligible = online && !!item?.text && !!(item.rights & 4)
+  const stale =
+    !!draft?.revision && (!eligible || draft.revision !== item?.revision)
   // Editing always changes the operation identity, even when the text is changed back.
   useLayoutEffect(() => {
     if (input && data.messages.some((m) => m.op === entry.op)) edit('')
@@ -91,7 +114,7 @@ function Chat({ ctx, view }: { ctx: Context; view: (key: string) => void }) {
     await send({ action: 'message', op: quick ? id() : entry.op, text })
   }
   async function confirm() {
-    if (!draft) return
+    if (!draft || stale) return
     if (input.trim() === draft.text) edit(input, draft.op)
     await send(draft)
   }
@@ -132,8 +155,48 @@ function Chat({ ctx, view }: { ctx: Context; view: (key: string) => void }) {
                 委派范围确认
               </h3>
               <p>{draft.text}</p>
-              <small>资料研究员 e1 · 项目 p1 · 成果仅自己可见</small>
-              <Sources data={data} keys={Object.keys(data.sources)} />
+              <ScopePicker
+                data={data}
+                scope={target}
+                choose={(s) =>
+                  preview({ ...draft, ...s, op: id(), revision: 0 })
+                }
+              />
+              <small>仅本次读取并转交以下两份合成摘要 · 成果仅自己可见</small>
+              <Sources
+                data={data}
+                keys={data.projects[target.project].sources}
+              />
+              {stale ? (
+                <p>
+                  偏好已变更或不可用。
+                  <button
+                    onClick={() => preview({ ...draft, revision: 0, op: id() })}
+                  >
+                    移除偏好
+                  </button>
+                </p>
+              ) : eligible && item ? (
+                <label className="paper block">
+                  <input
+                    type="checkbox"
+                    checked={!!draft.revision}
+                    onChange={(e) =>
+                      preview({
+                        ...draft,
+                        op: id(),
+                        revision: e.target.checked ? item.revision : 0,
+                      })
+                    }
+                  />
+                  使用项目偏好 v{item.revision} · {item.text}
+                </label>
+              ) : (
+                <small>本次不使用项目偏好</small>
+              )}
+              {!data.available && (
+                <p>本地执行器不可用，确认后保留任务等待恢复。</p>
+              )}
               <label className="paper block">
                 <input
                   type="checkbox"
@@ -157,7 +220,11 @@ function Chat({ ctx, view }: { ctx: Context; view: (key: string) => void }) {
               >
                 退回草稿
               </button>
-              <button disabled={!online} className="primary" onClick={confirm}>
+              <button
+                disabled={!online || stale}
+                className="primary"
+                onClick={confirm}
+              >
                 确认委派
               </button>
             </div>
@@ -218,7 +285,13 @@ function Chat({ ctx, view }: { ctx: Context; view: (key: string) => void }) {
 }
 
 function Owner() {
-  const { data, status, send, pending, error, refresh } = useOwner()
+  const { data, status, send, pending, error, refresh, manage } = useOwner()
+  const [scope, choose] = useState<Scope>({ expert: 'e1', project: 'p1' })
+  useLayoutEffect(() => {
+    choose({ expert: 'e1', project: 'p1' })
+    select('')
+    chooseWork('')
+  }, [data?.chat])
   const [page, go] = useState<Page>(
     mobile || location.hash === '#chat' ? 'pa' : 'work',
   )
@@ -374,7 +447,12 @@ function Owner() {
             {ctx && (
               <>
                 <div className="column" hidden={page !== 'pa'}>
-                  <Chat key={ctx.data.chat} ctx={ctx} view={view} />
+                  <Chat
+                    scope={scope}
+                    key={ctx.data.chat}
+                    ctx={ctx}
+                    view={view}
+                  />
                 </div>
                 {page === 'work' && (
                   <Work
@@ -385,28 +463,15 @@ function Owner() {
                   />
                 )}
                 {page === 'experts' && (
-                  <div className="scroll">
-                    <div className="sheet">
-                      <h3>
-                        <UserRound />
-                        资料研究员 · e1
-                      </h3>
-                      <p>交互研究 · p1 · 仅阅读以下两份合成资料</p>
-                      <Sources
-                        data={ctx.data}
-                        keys={Object.keys(ctx.data.sources)}
-                      />
-                      <button
-                        onClick={() => {
-                          tab(false)
-                          select('')
-                          open('right')
-                        }}
-                      >
-                        查看获准任务
-                      </button>
-                    </div>
-                  </div>
+                  <ExpertPanel
+                    key={ctx.data.chat}
+                    data={ctx.data}
+                    scope={scope}
+                    choose={choose}
+                    manage={manage}
+                    online={online}
+                    open={() => view('')}
+                  />
                 )}
               </>
             )}
@@ -454,6 +519,7 @@ function Owner() {
                         select={select}
                         back={back}
                         notifications={notice}
+                        scope={page === 'experts' ? scope : undefined}
                       />
                     )}
                   </>

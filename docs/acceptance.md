@@ -2,6 +2,40 @@
 
 [合成样例](../fixtures/scenarios.json) 定义验收输入及预期。用相同场景编号串联每次 Demo、契约测试、真机与正式候选结果。
 
+## T04 · 记忆与单专家运行 · 2026-12-14 · 待验收
+
+本地基线 `9ffc44df08ebe986713c5d5ea35491ea2f5cb2e7`。T03 原有 58 项 Python 测试复核通过，新增 [14 项专家与恢复测试](../tests/test_experts.py)，合计 72 项。五套 Chrome 脚本通过。环境为 Python 3.9.6、Node.js 26.7.0 和 Chrome 159.0.8154.59。双端使用同机 390 × 844 与 1360 × 860 视口。用户验收路径和回退见 [T04](t04.md)。
+
+### P2 仿真证据
+
+|编号|实测结果|
+|---|---|
+|S01|手机确认委派后仍可发送消息。桌面可打开两份摘要并返回委派消息，执行计数为 1。见 check-integration.mjs、check-experts.mjs 和 check.mjs|
+|S02|空库无消息、任务和偏好，普通消息可用。无电脑的交互由离线页验证，联调版单独验证合成执行器不可用时保留原运行。见 test_store.py、check.mjs 和 check-experts.mjs|
+|S03|重复确认、回执丢失、关窗重试与同号变更已验证。原任务未重复执行，切换本地目录不带入旧待办。见 test_delegation.py、check-local-recovery.mjs 和 check-integration.mjs|
+|S04|缺序要求重读，迟到与重复事件不回退，不重复记成果，矛盾终态保留冲突证据。见 test_delegation.py 和 check.mjs|
+|S05|两位专家切换后抽屉只显示所选专家与项目，返回 PA 保留草稿。抽屉手势、光标及滚动位置由离线页验证。见 check-experts.mjs 和 check.mjs|
+|S06|同模板新身份不带偏好。e1/p1 与 e1/p2 同时运行，只有 e1/p1 命中明确选择的偏好。更正后旧委派不能确认，撤销、删除并重启无正文。见 test_experts.py 和 check-experts.mjs|
+|S07|p2 分享只返回指定成果，私人阅读提示未进入分享。撤销后不可读取。离线页另测时钟回拨、渲染进程崩溃与双窗迟写。见 test_experts.py、check-integration.mjs 和 check-share.mjs|
+|S08|换设备与原设备沿用过期授权都被拒绝。调度重新生成不同的确认请求，写入次数为 0。见 test_controls.py 和 test_experts.py|
+|S09|写入后隐藏回执再重启，第一项未知且未重放，第二项目正常完成。可信回执恢复后第一项完成，写入仍为 1 次。见 test_experts.py 和 test_recovery.py|
+|B01|T02 离线双窗和 T03 本地审批与取消竞态已验证。见 check.mjs 和 test_controls.py|
+|B02|并发确认仅登记一次，中断后的计数由独立合成执行器记录。见 test_delegation_processes.py 和 test_recovery.py|
+|B03|订阅跨进程撤销，迟到响应不回填。浏览器验证撤销与刷新。见 test_control_processes.py 和 check-integration.mjs|
+|B04|仅读不能留存、转交或外发。已留存但未授权转交的偏好不能进入委派。删除重启后查不到旧正文，未创建额外检索索引。见 test_experts.py|
+
+### 记忆对照和边界
+
+- 同一问题「整理两份摘要」，在 e1/p1 使用与不使用「优先核对桌面访谈」。资料与偏好输入分别为 60 和 52 个字符。启用时命中一次且优先展示 B，未启用时按 A、B 展示。并发 e1/p2 和同模板 e2/p1 均未错用。更正、撤销后旧版本不再生成私人提示。仅为固定样本，未估算真实模型命中率、Token 或费用。
+- 服务暂停时保留原任务和运行编号。重启后验证执行计数、两库结果和原对话。旧库升级覆盖已发布、排队中和迁移中断回滚。回退使用升级前备份，避免把两个调度器指向同一目录。
+- 界面仅供合成数据操作。未接真实模型、真实执行器、真实账号、设备或公网，P2 仅达到本地仿真待验收。T02 复审中的后台冻结、浏览器整体崩溃和物理断电仍未验。没有启动 P3。
+
+在仓库根目录安装锁定依赖后复跑。离线构建会清空 dist，应先生成离线页再构建联调版。
+
+```sh
+npm --prefix demo-v2 run build && npm --prefix demo-v2 run build:local && python3 -m unittest discover -s tests && node demo-v2/check-experts.mjs && node demo-v2/check-local-recovery.mjs && node demo-v2/check-integration.mjs && node demo-v2/check-share.mjs && node demo-v2/check.mjs
+```
+
 ## T02 · S07 离线分享回归 · 2026-12-14
 
 [强退与双窗测试](../demo-v2/check-share.mjs)使用离线 Chrome 和合成结果。基线 `6929b0e61aab2f2179418abea525c35ae8ba3d63` 两例均未在累计 602 秒时显示“分享不可用”。新演示 SHA-256 为 `f98325c3dad348b6a838caf4bf47f2c71b539341d864ea07ff5c6da249d265cf`。
@@ -13,7 +47,7 @@
 npm --prefix demo-v2 run build && node demo-v2/check-share.mjs && node demo-v2/check.mjs
 ```
 
-## T03 第五批 · 2026-12-14 · 待验收
+## T03 第五批 · 2026-12-14 · 技术复核通过，随 P2 提交验收
 
 基线 `bdbfc4eafb6fb4a8050891c2f782bb885d61e88a`，后端 `a80554be5484817ea80035ef31ff36499e082b70`，前端 `f10ee45d82962df5e7c923fdc91e5a9a7f7a5340`。T02 更新后的离线 HTML SHA-256 为 `967d0673919e21162bf92c717bc25e8eb7e6192980e9db8244984bef390e2ec3`。上一版哈希保留作为历史对照。
 

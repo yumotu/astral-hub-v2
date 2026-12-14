@@ -51,3 +51,70 @@
 .local .drawer .worktabs {
   flex-wrap: wrap;
 }
+.local .scope-picker,
+.local .rights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.local .scope-picker label {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.local .scope-picker select {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  border-radius: 10px;
+  margin-top: 5px;
+  color: var(--ink-primary);
+}
+.local .expert-panel h2,
+.local .expert-panel p:has(svg),
+.local .rights label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.local .expert-panel textarea {
+  width: 100%;
+  resize: vertical;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-paper);
+}
+.local .expert-panel .between {
+  margin: 8px 0;
+}
+.local .expert-panel summary,
+.local .rights label {
+  min-height: 38px;
+}
+.local input[type='checkbox'] {
+  accent-color: var(--ink-primary);
+}
+.local .private-guide {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 2px solid #9d9174;
+}
+.local .private-guide p {
+  margin: 3px 0;
+}
+.local .expert-panel details.sheet {
+  display: block;
+}
+.local .expert-panel {
+  padding-bottom: 28px;
+}
+@media (max-width: 360px) {
+  .local .scope-picker {
+    grid-template-columns: 1fr;
+  }
+}
+.local .result-text {
+  white-space: pre-line;
+}

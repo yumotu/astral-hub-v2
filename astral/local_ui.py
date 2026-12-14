@@ -46,6 +46,9 @@ class Handler(BaseHTTPRequestHandler):
             if (self.headers.get("Origin") != "http://" + host
                     or self.headers.get_content_type() != "application/json" or path != "/api/action"):
                 raise PermissionError
+            chat = self.headers.get("X-Astral-Chat")
+            if chat is not None and chat != app.chat.chat_id:
+                raise PermissionError
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 32768:
                 raise ValueError
@@ -82,8 +85,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    def __init__(self, directory, port):
-        self.app = Local(directory)
+    def __init__(self, directory, port, *, available=True):
+        self.app = Local(directory, available=available)
         self.next_tick = 0
         super().__init__(("127.0.0.1", port), Handler)
 
@@ -100,10 +103,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--pause-executor", action="store_true", help="保留原任务，模拟执行器不可用")
     args = parser.parse_args()
     if not (DIST / "local.html").is_file():
         parser.error("请先运行 npm --prefix demo-v2 run build:local")
-    with Server(args.data_dir, args.port) as server:
+    with Server(args.data_dir, args.port, available=not args.pause_executor) as server:
         print("本地合成仿真 http://127.0.0.1:%d/" % server.server_port, flush=True)
         try:
             server.serve_forever(0.2)

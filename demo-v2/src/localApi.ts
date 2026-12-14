@@ -1,8 +1,28 @@
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 
 export type Artifact = { version: number; title: string; body: string }
 export type Preview = Artifact & { preview_id: string }
-export type Task = {
+export type Scope = { expert: string; project: string }
+export type Template = {
+  version: 1
+  capability: 'summarize' | 'compare'
+  instruction: 'concise' | 'cited'
+}
+export type Preference = Scope & {
+  revision: number
+  rights: number
+  text: string | null
+  expires: number
+  status: string
+  history: { revision: number; status: string; changed: number }[]
+}
+export type Task = Scope & {
+  revision: number
+  used: boolean | null
+  preference: string | null
+  inputChars: number | null
+  firstSource: string | null
+  renewal: boolean
   task_id: string
   run_id: string
   seq: number
@@ -18,12 +38,16 @@ export type Task = {
     action: string
     scope: string
   }
-  calls: number
+  calls: number | null
   writes: number
   artifact: Artifact | null
 }
 export type State = {
   chat: string
+  experts: { id: string; template: Template }[]
+  projects: Record<string, { name: string; sources: string[] }>
+  preferences: Preference[]
+  available: boolean
   now: number
   tasks: Task[]
   sources: Record<string, string>
@@ -56,7 +80,11 @@ export const channel =
     : new BroadcastChannel('astral-local-revoke')
 
 class Refused extends Error {}
-async function api<T>(path: string, command?: Command): Promise<T> {
+async function api<T>(
+  path: string,
+  command?: Command,
+  chat?: string,
+): Promise<T> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 3500)
   try {
@@ -66,7 +94,10 @@ async function api<T>(path: string, command?: Command): Promise<T> {
       ...(command
         ? {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Astral-Chat': chat!,
+            },
             body: JSON.stringify(command),
           }
         : {}),
@@ -193,7 +224,39 @@ function reconcile(data: State) {
 }
 
 export function useOwner() {
-  const { data, status, refresh } = useRead<State>('/api/state')
+  const { data: snapshot, status, refresh } = useRead<State>('/api/state')
+  // Mask the old revision immediately, including while a stale poll is in flight.
+  const [changes, changed] = useState<Record<string, number>>({})
+  useEffect(() => {
+    function invalidate(event: MessageEvent) {
+      const update = event.data
+      if (update?.kind !== 'preference' || update.chat !== snapshot?.chat)
+        return
+      const key = [update.chat, update.project, update.expert].join(':')
+      changed((prev) => ({
+        ...prev,
+        [key]: Math.max(prev[key] || 0, update.revision),
+      }))
+      void refresh()
+    }
+    channel?.addEventListener('message', invalidate)
+    return () => channel?.removeEventListener('message', invalidate)
+  }, [snapshot?.chat, refresh])
+  const data = useMemo(() => {
+    if (!snapshot) return
+    const invalid = (item: Scope & { revision: number }) =>
+      item.revision <=
+      (changes[[snapshot.chat, item.project, item.expert].join(':')] || 0)
+    return {
+      ...snapshot,
+      preferences: snapshot.preferences.filter((item) => !invalid(item)),
+      tasks: snapshot.tasks.map((t) =>
+        t.preference && invalid(t)
+          ? { ...t, preference: null, firstSource: null }
+          : t,
+      ),
+    }
+  }, [snapshot, changes])
   const [error, warn] = useState('')
   const [queue, save] = useState<{ chat: string; items: Command[] }>()
   const pending = data && queue?.chat === data.chat ? queue.items : []
@@ -223,7 +286,8 @@ export function useOwner() {
     sending.current.add(c.op)
     warn('')
     try {
-      if (c.action === 'preview') return await api<Preview>('/api/action', c)
+      if (c.action === 'preview')
+        return await api<Preview>('/api/action', c, data.chat)
       const key = prefix(data.chat) + c.op
       const existing = localStorage.getItem(key)
       if (received(data, c.op) || (retry && !existing)) return
@@ -254,7 +318,7 @@ export function useOwner() {
           }
           if (localStorage.getItem(key) !== raw) return
           try {
-            const reply = await api<Preview>('/api/action', command)
+            const reply = await api<Preview>('/api/action', command, data.chat)
             if (command.action === 'unshare')
               channel?.postMessage(command.share)
             await refresh()
@@ -281,5 +345,32 @@ export function useOwner() {
       sending.current.delete(c.op)
     }
   }
-  return { data, status, refresh, error, pending, send }
+  // Never persist private preference bodies in the cross-window retry queue.
+  // A lost reply is reconciled by its opaque receipt, not by repeating the edit.
+  async function manage(c: Command) {
+    if (!data || status !== '已连接' || sending.current.has(c.op)) return
+    sending.current.add(c.op)
+    warn('')
+    try {
+      const reply = await api<{ target: string }>('/api/action', c, data.chat)
+      if (c.action !== 'import')
+        channel?.postMessage({
+          kind: 'preference',
+          chat: data.chat,
+          project: c.project,
+          expert: c.expert,
+          revision: c.revision,
+        })
+      await refresh()
+      return reply.target
+    } catch (e) {
+      await refresh()
+      warn(
+        e instanceof Refused ? e.message : '保存结果待核对，请先查看最新版本',
+      )
+    } finally {
+      sending.current.delete(c.op)
+    }
+  }
+  return { data, status, refresh, error, pending, send, manage }
 }

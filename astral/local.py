@@ -1,23 +1,21 @@
 """Single local simulation host. Only its owner and recipient views are provisioned."""
-import json
 import re
 import sqlite3
+import time
 from dataclasses import asdict
 from pathlib import Path
 from threading import RLock
 
 from .delegation import Intent, IntentConflict
+from .experts import ACTIONS, PROJECTS, Experts, preferred_source
 from .store import Principal, Store
 from .synthetic import CountingExecutor, resolve_read
 
 OWNER = Principal("local", "user-a")
 RECIPIENT = Principal("local", "user-b")
-SOURCES = {"A": "手机访谈：用户希望在对话里发起委派，离开后仍能继续工作。",
-           "B": "桌面观察：核对成果时，用户需要逐条追溯原始资料。"}
-TITLE = "跨端工作观察"
-BODY = "手机端用对话发起任务，后台持续处理。桌面端集中核对成果，并保留逐条追溯的入口。"
 WRITE = ("d1", "写入一次", "合成设备的摘要副本")
 FIELDS = {
+    **ACTIONS,
     "message": "text", "delegate": "text mode", "preview": "task",
     "approve": "task request expires", "reject": "task request", "cancel": "task",
     "share": "task preview expires", "unshare": "share",
@@ -25,15 +23,20 @@ FIELDS = {
 
 
 class Local:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, *, available=True, clock=time.time):
+        self.available = available
         self.lock = RLock()
-        self.store = Store(directory / "local.sqlite")
+        self.store = Store(directory / "local.sqlite", clock=clock)
         self.store.initialize()
         self.chat = self.store.provision(OWNER)
         self.store.provision(RECIPIENT)
-        self.store.provision_project(OWNER, "p1")
+        for name in PROJECTS:
+            self.store.provision_project(OWNER, name)
+        self.experts = Experts(self.store, OWNER)
+        self.experts.provision()
+        self.projects = {name: self.store.project(OWNER, name) for name in PROJECTS}
         self.pa = self.store.bind(OWNER)
-        self.project = self.store.project(OWNER, "p1")
+        self.project = self.projects["p1"]
         self.controls = self.project.controls
         self.inbox = self.store.inbox(RECIPIENT)
         self.executor = CountingExecutor(directory / "effects.sqlite")
@@ -44,7 +47,7 @@ class Local:
                 PRIMARY KEY(chat_id, op), FOREIGN KEY(chat_id,position)
                 REFERENCES messages(chat_id,position), FOREIGN KEY(task) REFERENCES tasks(task_id))""")
 
-    def _message(self, op, text, mode):
+    def _message(self, op, text, mode, project="p1", expert="e1", revision=0):
         # One commit binds the original PA message to the unique accepted task.
         with self.store._transaction(write=True) as db:
             key = (self.chat.chat_id, op)
@@ -53,39 +56,78 @@ class Local:
             if old:
                 if old[1:3] != (text, mode):
                     raise IntentConflict(op)
+                if old[3] and self._binding(db, old[3]) != (project, expert, revision):
+                    raise IntentConflict(op)
                 return dict(position=old[0], task=old[3])
             task = None
             if mode:
-                intent = Intent(text, "v1", mode, "e1", tuple(SOURCES))
-                task = self.project._confirm(db, "delegate", op, intent).task_id
+                self.experts._scope(db, expert, project)
+                if revision and not self.experts.recall(db, expert, project, revision):
+                    raise PermissionError
+                version = f"v1-pref-{revision}" if revision else "v1"
+                intent = Intent(text, version, mode, expert, tuple(PROJECTS[project]["sources"]))
+                accepted = self.projects[project]._confirm(db, "delegate", op, intent)
+                task = accepted.task_id
+                db.execute("INSERT INTO expert_inputs(run_id,revision) VALUES (?,?)",
+                           (accepted.run_id, revision))
             pos = self.pa._send(db, self.chat.chat_id, text)
             db.execute("INSERT INTO local_messages VALUES (?,?,?,?,?)",
                        (self.chat.chat_id, pos, op, mode, task))
             return dict(position=pos, task=task)
 
+    def _binding(self, db, task):
+        row = db.execute("""SELECT project,expert,COALESCE(revision,0)
+            FROM operations JOIN tasks USING(task_id) JOIN runs USING(task_id)
+            LEFT JOIN expert_inputs USING(run_id)
+            WHERE instance=? AND account=? AND task_id=?""",
+            (OWNER.instance, OWNER.account, task)).fetchone()
+        if not row:
+            raise PermissionError
+        return row
+
+    def _controls(self, task, share):
+        with self.store._transaction() as db:
+            if share:
+                row = db.execute("""SELECT task_id FROM shares JOIN previews USING(preview_id)
+                    JOIN runs USING(run_id) WHERE share_id=?""", (share,)).fetchone()
+                if not row:
+                    raise PermissionError
+                task = row[0]
+            return self.projects[self._binding(db, task)[0]].controls
+
     def command(self, data):
         if not isinstance(data, dict) or not isinstance(data.get("action"), str):
             raise ValueError
         action = data["action"]
-        if action not in FIELDS or set(data) != {"action", "op", *FIELDS[action].split()}:
+        fields = {"action", "op", *FIELDS.get(action, "").split()}
+        if action == "delegate" and "project" in data:
+            fields.update(("project", "expert", "revision"))
+        if action not in FIELDS or set(data) != fields:
             raise ValueError
         for k, v in data.items():
-            if k == "expires":
-                if type(v) is not int:
+            if k in ("expires", "revision", "rights"):
+                if type(v) is not int or not 0 <= v < 2**63:
                     raise ValueError
             elif not isinstance(v, str) or not v.strip() or len(v) > 4000:
                 raise ValueError
-            elif k != "text" and not re.fullmatch("[a-zA-Z0-9_-]{1,64}", v):
+            elif k not in ("text", "template") and not re.fullmatch("[a-zA-Z0-9_-]{1,64}", v):
                 raise ValueError
         op, task = data["op"], data.get("task")
-        c = self.controls
         with self.lock:
-            if action == "preview":
-                return asdict(c.preview(task))
+            if action in ACTIONS:
+                return self.experts.command(data)
             if action in ("message", "delegate"):
                 if action == "delegate" and data["mode"] not in ("read", "approval"):
                     raise ValueError
-                return self._message(op, data["text"], data.get("mode"))
+                return self._message(op, data["text"], data.get("mode"), data.get("project", "p1"),
+                                     data.get("expert", "e1"), data.get("revision", 0))
+            c = self._controls(task, data.get("share"))
+            if action in ("preview", "share"):
+                snapshot = c.project.snapshot(task)
+                if snapshot.sources != tuple(PROJECTS[c.project.name]["sources"]) or len(snapshot.sources) != 2:
+                    raise PermissionError("Sources unavailable")
+            if action == "preview":
+                return asdict(c.preview(task))
             if "expires" in data:
                 limit = 86400 if action == "share" else 300
                 if data["expires"] > self.store.clock() + limit:
@@ -113,65 +155,109 @@ class Local:
         # First claim starts only the read. The extra write has its own one-shot grant.
         with self.lock:
             modes = {m["task"]: m["mode"] for m in self._messages()}
-            for t in self.project.tasks():
-                key = t.task_id
-                if key not in modes or t.state in ("cancelled", "failed", "conflict"):
-                    continue
-                if t.state == "completed":
-                    if not self.controls.lookup("publish:" + key):
-                        self.controls.publish("publish:" + key, key, TITLE, BODY)
-                elif t.cancel_requested:
-                    if t.state != "queued":
-                        t, result = resolve_read(self.project, self.executor, t)
-                        if not result:
-                            # A seal already settled cancellation, or evidence is still missing.
-                            continue
-                    self.project.record(key, t.run_id, t.seq + 1, "cancelled", "已停止后续动作")
-                elif t.state == "queued":
-                    try:
-                        claim = self.project.claim(key, prepare=self.executor.prepare)
-                    except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
-                        continue  # No claim committed. Retry the queued item next tick.
-                    if claim:
-                        try:
-                            self.executor.execute(claim)
-                        except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
-                            self.project.mark_unknown(claim)
-                else:
-                    t, result = resolve_read(self.project, self.executor, t)
-                    if not result or t.cancel_requested or t.state not in ("running", "waiting"):
+            self.experts.expire()
+            for project in self.projects.values():
+                self._advance(project, modes)
+
+    def _advance(self, project, modes):
+        controls = project.controls
+        for t in project.tasks():
+            key = t.task_id
+            if key not in modes or t.state in ("cancelled", "failed", "conflict"):
+                continue
+            if t.state == "completed":
+                if not controls.lookup("publish:" + key):
+                    self._publish(project, t)
+            elif t.cancel_requested:
+                if t.state != "queued":
+                    t, result = resolve_read(project, self.executor, t)
+                    if not result:
+                        # A seal already settled cancellation, or evidence is still missing.
                         continue
-                    if modes[key] == "approval":
-                        grant = t.approval
-                        if not grant or grant.status == "expired":
-                            suffix = grant.request_id if grant else key
-                            self.controls.request("request:" + suffix, key, *WRITE)
-                            continue
-                        if grant.status == "approved":
-                            self.controls.execute_once(key, grant.request_id, *WRITE)
-                        elif grant.status != "consumed":
-                            continue
-                    self.project.record(key, t.run_id, t.seq + 1, "completed", result=result)
-                    self.controls.publish("publish:" + key, key, TITLE, BODY)
+                project.record(key, t.run_id, t.seq + 1, "cancelled", "已停止后续动作")
+            elif not self.available:
+                continue
+            elif t.state == "queued":
+                try:
+                    claim = project.claim(key, prepare=self.executor.prepare)
+                except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
+                    continue  # No claim committed. Retry the queued item next tick.
+                if claim:
+                    try:
+                        self.executor.execute(claim)
+                    except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
+                        project.mark_unknown(claim)
+            else:
+                t, result = resolve_read(project, self.executor, t)
+                if not result or t.cancel_requested or t.state not in ("running", "waiting"):
+                    continue
+                if modes[key] == "approval":
+                    grant = t.approval
+                    if not grant or grant.status == "expired":
+                        suffix = grant.request_id if grant else key
+                        controls.request("request:" + suffix, key, *WRITE)
+                        continue
+                    if grant.status == "approved":
+                        controls.execute_once(key, grant.request_id, *WRITE)
+                    elif grant.status != "consumed":
+                        continue
+                t = project.record(key, t.run_id, t.seq + 1, "completed", result=result)
+                self._publish(project, t)
+
+    def _publish(self, project, task):
+        summary = self.experts.compose(project, task)
+        if summary:
+            project.controls.publish("publish:" + task.task_id, task.task_id, *summary)
 
     def state(self):
         with self.lock, self.store._transaction() as db:
-            scope = self.project._scope(db)
+            scope = (OWNER.instance, OWNER.account)
             receipts = [dict(op=o, action=a, target=k, outcome=r) for o, a, k, r in db.execute(
                 """SELECT operation_id,action,target,outcome FROM controls
-                WHERE instance=? AND account=? AND project=? ORDER BY rowid""", scope)]
+                WHERE instance=? AND account=? ORDER BY rowid""", scope)]
+            receipts.extend(dict(op=o, action=a, target=t, outcome="saved") for o, a, t in db.execute(
+                "SELECT op,action,target FROM expert_receipts WHERE chat_id=?", (self.chat.chat_id,)))
             shares = [dict(id=i, task=k, version=v, expires=e, revoked=bool(r))
                       for i, k, v, e, r in db.execute("""SELECT share_id,task_id,version,expires,revoked
                       FROM shares s JOIN previews USING(preview_id) JOIN runs USING(run_id)
-                      JOIN operations o USING(task_id) WHERE o.instance=? AND account=? AND project=?
+                      JOIN operations o USING(task_id) WHERE o.instance=? AND account=?
                       AND s.instance=o.instance AND s.recipient=?""", (*scope, RECIPIENT.account))]
-            tasks = []
-            for t in self.project.tasks():
-                version = db.execute("""SELECT version,title,body FROM versions WHERE run_id=?
-                    ORDER BY version DESC LIMIT 1""", (t.run_id,)).fetchone()
-                tasks.append(dict(**asdict(t), calls=self.executor.count(t.run_id),
-                                  writes=len(self.controls.writes(t.task_id)),
-                                  artifact=dict(zip(("version", "title", "body"), version))
-                                  if version and t.state == "completed" else None))
-            return dict(messages=self._messages(), tasks=tasks, sources=SOURCES, shares=shares,
-                        receipts=receipts, now=int(self.store.clock()), chat=self.chat.chat_id)
+            messages = self._messages()
+            positions = {m["task"]: m["position"] for m in messages if m["task"]}
+            tasks = [self._describe(db, project, t) for project in self.projects.values()
+                     for t in project.tasks() if t.task_id in positions]
+            tasks.sort(key=lambda t: positions[t["task_id"]])
+            return dict(messages=messages, tasks=tasks, shares=shares,
+                        projects={key: dict(name=p["name"], sources=list(p["sources"]))
+                                  for key, p in PROJECTS.items()},
+                        sources={k: v for p in PROJECTS.values() for k, v in p["sources"].items()},
+                        experts=self.experts.catalog(db), preferences=self.experts.preferences(db),
+                        available=self.available, receipts=receipts,
+                        now=int(self.store.clock()), chat=self.chat.chat_id)
+
+    def _describe(self, db, project, task):
+        _, expert, revision = self._binding(db, task.task_id)
+        valid = task.sources == tuple(PROJECTS[project.name]["sources"]) and len(task.sources) == 2
+        version = db.execute("""SELECT version,title,body FROM versions WHERE run_id=?
+            ORDER BY version DESC LIMIT 1""", (task.run_id,)).fetchone()
+        usage = db.execute("SELECT used,input_chars FROM expert_inputs WHERE run_id=?",
+                           (task.run_id,)).fetchone()
+        used, chars = usage or (None, None)
+        note = None
+        if used and valid and task.state == "completed":
+            note = self.experts.recall(db, expert, project.name, revision)
+        renewal = bool(task.approval and db.execute(
+            "SELECT COUNT(*) FROM approvals WHERE run_id=?", (task.run_id,)).fetchone()[0] > 1)
+        try:
+            calls = self.executor.count(task.run_id)
+        except sqlite3.Error:
+            calls = None  # Missing evidence is not zero calls.
+        snapshot = asdict(task)
+        if not valid:
+            snapshot["sources"] = ()
+        return dict(**snapshot, calls=calls, writes=len(project.controls.writes(task.task_id)),
+                    project=project.name, expert=expert, revision=revision, preference=note,
+                    renewal=renewal, firstSource=preferred_source(project.name, note),
+                    used=bool(used) if used is not None else None, inputChars=chars,
+                    artifact=dict(zip(("version", "title", "body"), version))
+                    if valid and version and task.state == "completed" else None)

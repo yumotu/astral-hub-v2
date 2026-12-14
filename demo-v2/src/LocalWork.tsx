@@ -4,6 +4,7 @@ import {
   id,
   type Command,
   type State,
+  type Scope,
   type Task,
   type Preview,
 } from './localApi'
@@ -40,7 +41,7 @@ export function Sources({ data, keys }: { data: State; keys: string[] }) {
             <FileText />
             来源 {k} · 只读摘要
           </summary>
-          <p>{data.sources[k]}</p>
+          <p>{data.sources[k] || '来源不可用，待核对'}</p>
         </details>
       ))}
     </div>
@@ -89,7 +90,9 @@ function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
   return (
     <article className="sheet">
       <div className="between">
-        <small>p1 · 资料研究员 e1</small>
+        <small>
+          {t.project} · 资料研究员 {t.expert}
+        </small>
         <span
           className="badge"
           data-status={t.state === 'waiting' ? 'waiting_approval' : t.state}
@@ -102,9 +105,17 @@ function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
       <p>
         <button onClick={back}>回到对话</button>
       </p>
+      {!data.available &&
+        ['queued', 'running', 'waiting', 'unknown'].includes(t.state) && (
+          <p>本地合成执行器不可用，保留当前任务与运行编号，等待恢复。</p>
+        )}
       {a && (
         <div className="paper">
           <h3>额外授权 · {labels[a.status]}</h3>
+          {(a.status === 'expired' ||
+            (t.renewal && a.status === 'pending')) && (
+            <p>上一次授权已过期，请重新确认。</p>
+          )}
           <p>
             合成设备 {a.device} · {a.action} · {a.scope} · 批准后有效 5 分钟
           </p>
@@ -159,8 +170,33 @@ function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
             <h3>
               {t.artifact.title} · v{t.artifact.version}
             </h3>
-            <p>{t.artifact.body}</p>
-            <Sources data={data} keys={t.sources} />
+            <p className="result-text">{t.artifact.body}</p>
+            {t.revision > 0 &&
+              (online && t.preference ? (
+                <div className="private-guide">
+                  <small>
+                    私人阅读提示 · {t.project} / {t.expert} · 偏好 v{t.revision}{' '}
+                    · 不随分享发送
+                  </small>
+                  <p>{t.preference}</p>
+                  {t.firstSource && (
+                    <small>按关键词优先展示来源 {t.firstSource}</small>
+                  )}
+                </div>
+              ) : (
+                <small>偏好 v{t.revision} 未使用或已失效，正文已隐藏</small>
+              ))}
+            <Sources
+              data={data}
+              keys={
+                online && t.firstSource
+                  ? [
+                      t.firstSource,
+                      ...t.sources.filter((k) => k !== t.firstSource),
+                    ]
+                  : t.sources
+              }
+            />
           </div>
           <button disabled={!online} onClick={preview}>
             <Share2 />
@@ -198,7 +234,11 @@ function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
             ))}
         </>
       ) : (
-        t.state === 'completed' && <p>成果待核对</p>
+        t.state === 'completed' && (
+          <p>
+            {t.sources.length !== 2 ? '引用不完整，成果待核对' : '成果待核对'}
+          </p>
+        )
       )}
       {prompt && (
         <div className="paper" role="group" aria-label="操作确认">
@@ -240,8 +280,15 @@ function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
           操作 {message.op} · 运行 {t.run_id} · seq {t.seq}
         </code>
         <p>
-          执行 {t.calls} 次 · 合成写入 {t.writes} 次
+          执行 {t.calls ?? '未知'} 次 · 合成写入 {t.writes} 次
         </p>
+        <p>本地合成执行器 · 单次预算 2 份摘要 · 外发 0 次</p>
+        {t.inputChars !== null && (
+          <p>
+            资料与偏好共 {t.inputChars} 字符 ·{' '}
+            {t.used ? '命中项目偏好' : '无偏好输入'}
+          </p>
+        )}
         {t.result && <code>{t.result}</code>}
         {data.receipts
           .filter(
@@ -267,15 +314,21 @@ export function Work({
   select,
   back,
   notifications = false,
+  scope,
 }: {
   ctx: Context
   selected: string
   select: (key: string) => void
   back: (key: string) => void
   notifications?: boolean
+  scope?: Scope
 }) {
   const [sharing, filter] = useState(false)
   const list = ctx.data.tasks
+    .filter(
+      (t) =>
+        !scope || (t.expert === scope.expert && t.project === scope.project),
+    )
     .filter((t) =>
       notifications
         ? t.state === 'waiting' && !t.cancel_requested
@@ -328,7 +381,8 @@ export function Work({
             <>
               <div className="sheet">
                 <h3>
-                  交互研究 · p1 <small>{list.length} 项</small>
+                  {scope ? scope.project + ' · ' + scope.expert : '获准任务'}{' '}
+                  <small>{list.length} 项</small>
                 </h3>
                 {list.map((item) => (
                   <button
@@ -338,6 +392,7 @@ export function Work({
                     onClick={() => select(item.task_id)}
                   >
                     <span>
+                      {item.project} / {item.expert} ·{' '}
                       {ctx.data.messages
                         .find((m) => m.task === item.task_id)
                         ?.text.slice(0, 32)}{' '}

@@ -66,7 +66,13 @@ def build():
     current = [k for k, t in items.items() if t["state"] in ("待验收", "进行中", "待授权")]
     require(len(current) == 1, "请明确当前任务")
     date = re.search(r"^\d{4}-\d\d-\d\d", intro, re.M).group()
-    return dict(date=date, current=current[0], stages=stages, tasks=list(items.values()),
+    acceptance = (DOCS / "acceptance.md").read_text(encoding="utf-8")
+    section = acceptance.split("### P2 仿真证据", 1)[1].split("\n#", 1)[0]
+    evidence = rows(section, "编号")
+    proof = dict(evidence)
+    require(len(proof) == len(evidence) and set(proof) <= test_ids | {b[0] for b in proposals},
+            "验收记录编号重复或未定义")
+    return dict(date=date, current=current[0], stages=stages, tasks=list(items.values()), proof=proof,
                 cases=cases, extra=proposals, rules=re.findall(r"^\d+\. (.+)$", decisions, re.M)[:4])
 
 
