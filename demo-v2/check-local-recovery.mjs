@@ -111,6 +111,7 @@ try {
   await p.getByText('确认委派').waitFor({ state: 'hidden' })
   assert.equal((await state()).tasks.length, 2)
   await p.goto(url.href + '?view=desktop')
+  await click('任务与成果')
   async function retryControl(name) {
     await click(name)
     const requests = []

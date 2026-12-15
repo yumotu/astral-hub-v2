@@ -67,7 +67,17 @@ export type Task = Scope & {
   writes: number
   artifact: Artifact | null
 }
+export type TileId =
+  'tasks' | 'approvals' | 'projects' | 'usage' | 'results' | 'shares'
+export type TileCatalog = {
+  version: number
+  columns: { desktop: number; mobile: number }
+  heights: number[]
+  modules: Record<TileId, { name: string; width: number; height: number }>
+  defaults: TileId[]
+}
 export type State = {
+  tileCatalog?: TileCatalog
   chat: string
   taskIndex: {
     pages: string[][]

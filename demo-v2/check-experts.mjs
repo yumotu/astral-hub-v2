@@ -171,6 +171,7 @@ try {
   await stop()
   await start(url.port)
   await click(desktop, '工作台')
+  await click(desktop, '任务与成果')
   await see(desktop, note)
   assert.match(
     await desktop.locator('article summary').first().innerText(),
@@ -184,6 +185,11 @@ try {
   await shot(desktop, 'expert-result')
   await click(desktop, '回到对话')
   await see(desktop, '原始对照')
+  assert.ok(
+    (await desktop.evaluate(() => document.activeElement.id)).startsWith(
+      'msg-' + queued.task_id + '-',
+    ),
+  )
   await desktopText.fill('@e2 错误的对象')
   await desktopText.press('Enter')
   await see(desktop, '本对话已固定 e1')
@@ -227,6 +233,7 @@ try {
   await desktop.locator('.bubble').filter({ hasText: '另一个身份' }).waitFor()
   await shot(desktop, 'expert-thread')
   await click(desktop, '工作台')
+  await click(desktop, '任务与成果')
   await desktop.locator('.local-row').filter({ hasText: '原始对照' }).click()
   await click(desktop, '回到对话')
   await desktop.locator('.bubble').filter({ hasText: '原始对照' }).waitFor()

@@ -29,6 +29,22 @@ class BoardTest(TestCase):
             "revision": 1,
         }
 
+    def test_tile_catalog_is_scoped_to_the_owner_view_without_layout_payloads(self):
+        state = self.app.state()
+        catalog = state["tileCatalog"]
+        self.assertEqual(catalog["version"], 1)
+        self.assertEqual(catalog["defaults"], ["tasks", "approvals", "projects", "usage"])
+        self.assertEqual(catalog["columns"], {"desktop": 3, "mobile": 1})
+        self.assertNotIn("layout", state)
+        self.assertEqual(len(catalog["modules"]), 6)
+        for spec in catalog["modules"].values():
+            self.assertIn(spec["height"], catalog["heights"])
+            self.assertTrue(1 <= spec["width"] <= catalog["columns"]["desktop"])
+        self.assertEqual(Local(self.root).state()["tileCatalog"], catalog)
+        with self.assertRaises(ValueError):
+            self.app.command({"action": "delegate", "op": "tiles", "text": "合成",
+                              "mode": "read", "layout": "mobile"})
+
     def test_directory_identity_and_restart(self):
         folders = self.app.state()["workspaces"]
         self.assertFalse(folders["p1"])

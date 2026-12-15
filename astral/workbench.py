@@ -1,4 +1,4 @@
-"""Owner-only S13 conversations in the local rehearsal database."""
+"""Owner-only workbench conversations, task index and built-in tile definitions."""
 
 import hashlib
 import json
@@ -33,6 +33,23 @@ WORKSPACES = {
         },
     ],
 }
+# The host supplies size limits and defaults, never a different device's arrangements.
+# One instance of each built-in module is available per layout in this rehearsal.
+TILES = {
+    "version": 1,
+    "columns": {"desktop": 3, "mobile": 1},
+    "heights": [1, 2, 3],
+    "modules": {
+        "tasks": {"name": "任务与成果", "width": 2, "height": 2},
+        "approvals": {"name": "待审批", "width": 1, "height": 2},
+        "projects": {"name": "项目与对话", "width": 1, "height": 2},
+        "usage": {"name": "资源与用量", "width": 2, "height": 2},
+        "results": {"name": "近期成果", "width": 2, "height": 2},
+        "shares": {"name": "分享记录", "width": 1, "height": 2},
+    },
+    "defaults": ["tasks", "approvals", "projects", "usage"],
+}
+
 ACTIONS = {
     "board_create": "thread project text",
     "board_append": "thread project revision text",

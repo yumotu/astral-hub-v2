@@ -27,6 +27,7 @@ import { ExpertPanel, preference } from './ExpertPanel'
 import { ResourcePicker, defaults, localChoices, forecast } from './Routing'
 import './index.css'
 import './local.css'
+import './tiles.css'
 
 const query = new URLSearchParams(location.search)
 const mobile =
@@ -471,7 +472,7 @@ function Owner() {
     chooseWork('')
   }, [data?.chat])
   const [page, go] = useState<Page>(
-    location.hash === '#projects'
+    ['#projects', '#work', '#tasks'].includes(location.hash)
       ? 'work'
       : mobile || location.hash === '#chat'
         ? 'pa'
@@ -535,20 +536,22 @@ function Owner() {
     tab(false)
     open('right')
   }
+  const returnMessage = useRef('')
+  useLayoutEffect(() => {
+    if (!returnMessage.current) return
+    // Restore the source during navigation, before the next input can take focus.
+    const message = document.getElementById(returnMessage.current)
+    returnMessage.current = ''
+    message?.scrollIntoView({ block: 'center' })
+    message?.focus({ preventScroll: true })
+  }, [page, side, active.key])
   function back(key: string) {
     const source = data?.messages.find((m) => m.task === key)
-    if (source) switchTo(source.thread)
+    if (source) {
+      returnMessage.current = 'msg-' + key + '-' + source.position
+      switchTo(source.thread)
+    }
     navigate('pa')
-    requestAnimationFrame(() => {
-      const m = document.getElementById(
-        'msg-' +
-          key +
-          '-' +
-          data?.messages.find((m) => m.task === key)?.position,
-      )
-      m?.scrollIntoView({ block: 'center' })
-      m?.focus({ preventScroll: true })
-    })
   }
   const nav = (
     <nav aria-label="我的空间">
@@ -693,6 +696,7 @@ function Owner() {
                 </div>
                 {page === 'work' && (
                   <Work
+                    key={ctx.data.chat}
                     ctx={ctx}
                     manage={manage}
                     mobile={mobile}

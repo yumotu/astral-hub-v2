@@ -1,0 +1,58 @@
+{
+  "browser": "159.0.8154.59",
+  "views": [
+    "1360x860",
+    "390x844",
+    "320x740",
+    "900x790"
+  ],
+  "defaults": [
+    "tasks",
+    "approvals",
+    "projects",
+    "usage"
+  ],
+  "desktop": [
+    "approvals",
+    "results",
+    "tasks",
+    "projects",
+    "usage"
+  ],
+  "mobile": [
+    "shares",
+    "approvals",
+    "tasks",
+    "projects"
+  ],
+  "tasks": 3,
+  "calls": [
+    1,
+    1,
+    1
+  ],
+  "writes": [
+    0,
+    0,
+    1
+  ],
+  "layoutPosts": 0,
+  "external": 0,
+  "errors": [],
+  "checked": [
+    "same-task-project-approval-index",
+    "mouse-drag-resize",
+    "touch-hold-drag",
+    "cancel",
+    "add-remove",
+    "empty-restore",
+    "same-browser-device-split",
+    "stale-edit",
+    "previous-layout",
+    "mock-chat-split",
+    "keyboard",
+    "storage-write-refusal",
+    "missing-resource-data",
+    "offline-save"
+  ]
+}

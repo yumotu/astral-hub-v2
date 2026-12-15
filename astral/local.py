@@ -272,7 +272,7 @@ class Local:
                             "SELECT op,thread FROM board_changes WHERE chat_id=?", (self.chat.chat_id,))),
                         board=workbench.snapshot(db, self.chat.chat_id),
                         routing=routing.catalog(db, self.chat.chat_id, self.store.clock()),
-                        workspaces=workbench.WORKSPACES,
+                        tileCatalog=workbench.TILES, workspaces=workbench.WORKSPACES,
                         projects={key: dict(name=p["name"], sources=list(p["sources"]))
                                   for key, p in PROJECTS.items()},
                         sources={k: v for p in PROJECTS.values() for k, v in p["sources"].items()},

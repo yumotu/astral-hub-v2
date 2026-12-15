@@ -1,3 +1,5 @@
+import { TileBoard } from './TileBoard'
+import type { OpenTile } from './TileContent'
 import {
   FiltersPanel,
   emptyFilters,
@@ -7,8 +9,15 @@ import {
 } from './TaskIndex'
 import { RouteReceipt, Scenario } from './Routing'
 import { ProjectBoard } from './ProjectBoard'
-import { useState, useEffect } from 'react'
-import { FileText, Inbox, Share2, Terminal, ListChecks } from 'lucide-react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  FileText,
+  Inbox,
+  Share2,
+  Terminal,
+  ListChecks,
+  LayoutGrid,
+} from 'lucide-react'
 import {
   id,
   type Command,
@@ -337,7 +346,44 @@ export function Work({
   notifications?: boolean
   scope?: Scope
 }) {
+  const catalog = manage && ctx.data.tileCatalog
   const [board, display] = useState(!!manage && location.hash === '#projects')
+  const [overview, home] = useState(
+    !!catalog && !board && location.hash !== '#tasks',
+  )
+  const [project, launch] = useState('')
+  const [jump, point] = useState<'usage' | 'detail'>()
+  const container = useRef<HTMLDivElement>(null)
+  const openTile: OpenTile = (target, key = '') => {
+    home(false)
+    display(target === 'projects')
+    launch(target === 'projects' ? key : '')
+    filter(target === 'shares')
+    setFilters(emptyFilters)
+    select(target === 'projects' ? '' : key)
+    point(
+      target === 'usage'
+        ? 'usage'
+        : key && target !== 'projects'
+          ? 'detail'
+          : undefined,
+    )
+  }
+  useLayoutEffect(() => {
+    if (!jump) return
+    const root = container.current
+    const node =
+      jump === 'usage'
+        ? root?.querySelector<HTMLDetailsElement>('.scenarios')
+        : root?.querySelector<HTMLElement>('article')
+    if (node) {
+      if (node instanceof HTMLDetailsElement) node.open = true
+      node.tabIndex = -1
+      node.focus({ preventScroll: true })
+      node.scrollIntoView({ block: 'start' })
+    }
+    point(undefined)
+  }, [jump])
   const [sharing, filter] = useState(false)
   const [filters, setFilters] = useState(emptyFilters)
   const index = taskIndex(
@@ -357,18 +403,38 @@ export function Work({
     select('')
   }
   return (
-    <div className="column">
+    <div ref={container} className="column">
       {!notifications && (
-        <div className="worktabs">
+        <div className={'worktabs' + (catalog ? ' with-tiles' : '')}>
+          {catalog && (
+            <button
+              aria-pressed={overview}
+              onClick={() => {
+                home(true)
+                display(false)
+                launch('')
+              }}
+            >
+              <LayoutGrid />
+              概览
+            </button>
+          )}
           {manage && (
-            <button aria-pressed={board} onClick={() => display(true)}>
+            <button
+              aria-pressed={board}
+              onClick={() => {
+                home(false)
+                display(true)
+              }}
+            >
               项目与对话
             </button>
           )}
           <button
-            aria-pressed={!board && !sharing}
+            aria-pressed={!overview && !board && !sharing}
             onClick={() => {
               filter(false)
+              home(false)
               display(false)
               change(emptyFilters)
             }}
@@ -377,9 +443,10 @@ export function Work({
             任务与成果
           </button>
           <button
-            aria-pressed={!board && sharing}
+            aria-pressed={!overview && !board && sharing}
             onClick={() => {
               filter(true)
+              home(false)
               display(false)
               change(emptyFilters)
             }}
@@ -389,9 +456,10 @@ export function Work({
           </button>
         </div>
       )}
-      {board && manage ? (
+      {overview ? null : board && manage ? (
         <ProjectBoard
           key={ctx.data.chat}
+          initialProject={project}
           data={ctx.data}
           mobile={!!mobile}
           online={ctx.online}
@@ -399,6 +467,7 @@ export function Work({
           openTask={(key) => {
             setFilters(emptyFilters)
             select(key)
+            point('detail')
             filter(false)
             display(false)
           }}
@@ -499,6 +568,17 @@ export function Work({
             )}
           </div>
         </div>
+      )}
+      {catalog && (
+        <TileBoard
+          key={'tiles.' + ctx.data.chat}
+          data={ctx.data}
+          mobile={!!mobile}
+          catalog={catalog}
+          visible={overview}
+          open={openTile}
+          labels={labels}
+        />
       )}
     </div>
   )

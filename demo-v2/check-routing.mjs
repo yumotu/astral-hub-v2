@@ -72,6 +72,7 @@ try {
   }
   const d = await open('desktop', 1360, 860)
   const m = await open('mobile', 390, 844)
+  await click(d, '任务与成果')
   await see(d, '暂无任务')
   await summary(d, '资源仿真')
   async function scene(key) {
@@ -170,6 +171,7 @@ try {
   await click(m, '关闭')
   await click(m, '导航')
   await click(m, '工作台')
+  await click(m, '任务与成果')
   await summary(m, '筛选任务与成果')
   await m.getByLabel('搜索任务与成果').fill(owned.task_id)
   await see(m, '1 项任务 · 1 份成果')
@@ -220,6 +222,7 @@ try {
     assert.deepEqual(pair[0], pair[1])
   }
   await click(d, '工作台')
+  await click(d, '任务与成果')
   for (const page of [m, d]) {
     await see(page, '7 项任务 · 7 份成果')
     await see(page, '已知用量 18 点 · 另有 1 项用量未知')

@@ -4,6 +4,7 @@ import { ArrowUp, Columns2, FolderOpen, MessageSquarePlus } from 'lucide-react'
 import { id, type Command, type State } from './localApi'
 
 type Props = {
+  initialProject?: string
   data: State
   mobile: boolean
   online: boolean
@@ -12,6 +13,7 @@ type Props = {
 }
 
 export function ProjectBoard({
+  initialProject,
   data,
   mobile,
   online,
@@ -26,7 +28,7 @@ export function ProjectBoard({
     temp: '临时对话',
   }
   const [scope, setScope] = useState(() => {
-    const saved = localStorage.getItem(slot)
+    const saved = initialProject || localStorage.getItem(slot)
     return saved && Object.keys(scopes).includes(saved) ? saved : 'p1'
   })
   const [split, setSplit] = useState(

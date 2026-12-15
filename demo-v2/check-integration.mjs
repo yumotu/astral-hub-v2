@@ -68,6 +68,7 @@ try {
   })
   const phone = await open(ctx, 390, 844)
   const desktop = await open(ctx, 1360, 860)
+  await click(desktop, '任务与成果')
   const state = async () => (await ctx.request.get(url + '/api/state')).json()
   const initial = await state()
   assert.equal(initial.messages.length, 0)
