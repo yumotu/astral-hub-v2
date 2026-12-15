@@ -67,15 +67,17 @@ def build():
     require(len(current) == 1, "请明确当前任务")
     date = re.search(r"^\d{4}-\d\d-\d\d", intro, re.M).group()
     acceptance = (DOCS / "acceptance.md").read_text(encoding="utf-8")
-    evidence = []
+    proof = {}
     for phase in ("P2", "P3"):
         heading = f"### {phase} 仿真证据"
         require(acceptance.count(heading) == 1, f"缺少或重复的证据表 {phase}")
         section = acceptance.split(heading, 1)[1].split("\n#", 1)[0]
-        evidence.extend(rows(section, "编号"))
-    proof = dict(evidence)
-    require(len(proof) == len(evidence) and set(proof) <= test_ids | {b[0] for b in proposals},
-            "验收记录编号重复或未定义")
+        evidence = rows(section, "编号")
+        require(len(dict(evidence)) == len(evidence), f"{phase} 验收记录编号重复")
+        for code, result in evidence:
+            # Shared scenarios can have separate verdicts for different phases.
+            proof[code] = (proof.get(code, "") + f" {phase} · {result}").strip()
+    require(set(proof) <= test_ids | {b[0] for b in proposals}, "验收记录编号未定义")
     return dict(date=date, current=current[0], stages=stages, tasks=list(items.values()), proof=proof,
                 cases=cases, extra=proposals, rules=re.findall(r"^\d+\. (.+)$", decisions, re.M)[:4])
 

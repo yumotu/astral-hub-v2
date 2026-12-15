@@ -1,0 +1,30 @@
+{
+  "browser": "159.0.8154.59",
+  "scope": "loopback profiles, synthetic workers",
+  "records": [
+    {
+      "device": "mac",
+      "thread": "66f33f54d4b1462a91b4efd718ce76fe",
+      "messages": 4,
+      "notes": 1,
+      "copy": "40b951485a284e01a869acc0b83724f9",
+      "lastSeq": 27,
+      "lastSeen": 1797298520.861025,
+      "ack": 26,
+      "revoked": true,
+      "staleRejected": true
+    },
+    {
+      "device": "win",
+      "thread": "3b8e3cd727f5412a834199353f38e723",
+      "messages": 4,
+      "notes": 1,
+      "copy": "4dd67f38c08847e4a47b9ac34599531b",
+      "lastSeq": 27,
+      "lastSeen": 1797298535.451361,
+      "ack": 26,
+      "revoked": true,
+      "staleRejected": true
+    }
+  ]
+}

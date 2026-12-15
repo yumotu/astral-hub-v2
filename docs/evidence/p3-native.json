@@ -1,0 +1,27 @@
+{
+  "system": "26.5",
+  "primary": "codex-cli 0.172.0",
+  "read_only": "codex-cli 0.177.4",
+  "thread": "01a27757-2cb6-7f92-a71a-f5df0db64e6e",
+  "operation": "b9e1636a90d1465490be99a20ddb73ef",
+  "turns": [
+    [
+      "01a27757-2cd1-7c91-9624-bdb202accc13",
+      1797298531
+    ],
+    [
+      "01a27757-2fad-7e52-912c-0efeb6969b1e",
+      1797298532
+    ],
+    [
+      "01a27757-3125-7f01-ab21-5ed5b03b4050",
+      1797298532
+    ]
+  ],
+  "copy": "ddfd3bd0adc349699e8ed081580c5d69",
+  "control_turns": 1,
+  "transport": "local SQLite, synthetic mobile controller",
+  "native_messages": 3,
+  "handoff": "separate local excerpt",
+  "recovered": "device receipt, no resend"
+}
