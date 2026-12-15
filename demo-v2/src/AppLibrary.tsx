@@ -6,6 +6,8 @@ import {
   ShieldCheck,
   Check,
   CircleAlert,
+  Mail,
+  CalendarDays,
 } from 'lucide-react'
 import {
   api,
@@ -19,6 +21,8 @@ import {
 } from './localApi'
 import sampleOne from '../../fixtures/apps/brief-v1.json'
 import sampleTwo from '../../fixtures/apps/brief-v2.json'
+import mailPack from '../../fixtures/apps/mail-v1.json'
+import calendarPack from '../../fixtures/apps/calendar-v1.json'
 import './appLibrary.css'
 
 export type AppControls = {
@@ -41,8 +45,31 @@ type Decision = {
   label: string
   success: string
 }
-const permission = { tasks: '任务统计', projects: '项目对话数' }
+const permission = {
+  mail_read: '邮箱读取',
+  mail_state: '已读标记',
+  mail_draft: '回复草稿',
+  work_read: '工作日历读取',
+  work_write: '工作日历编辑',
+  personal_read: '个人日历读取',
+  personal_write: '个人日历编辑',
+  tasks: '任务统计',
+  projects: '项目对话数',
+}
+const parent: Partial<Record<Grant, Grant>> = {
+  mail_state: 'mail_read',
+  mail_draft: 'mail_read',
+  work_write: 'work_read',
+  personal_write: 'personal_read',
+}
 const scopeDetail = {
+  mail_read: '读取合成邮箱的未读数、标题、发件人和正文。',
+  mail_state: '允许将合成邮件标为已读。',
+  mail_draft: '允许查看和保存本机回复草稿。没有发送功能。',
+  work_read: '允许读取合成工作日历的事项和时间。',
+  work_write: '允许预览冲突、确认新增和改期工作日历事项。',
+  personal_read: '允许读取合成个人日历的事项和时间。',
+  personal_write: '允许预览冲突、确认新增和改期个人日历事项。',
   tasks: '允许读取任务总数、状态和成果数量，不含正文。',
   projects: '允许读取项目名称和项目内的对话数量，不含消息内容。',
 }
@@ -55,6 +82,8 @@ const metrics: Record<string, string> = {
 export function appStatus(tile: Extension, online: boolean) {
   if (!online) return '等待连接后核对授权'
   if (tile.status === 'disabled') return '已停用'
+  if (tile.status === 'locked' && tile.app === 'calendar')
+    return '未授权 · 日历读取'
   if (tile.status === 'locked') return '未授权 · ' + permission[tile.scope]
   if (tile.status === 'error' || !tile.lines?.length) return '模块暂不可用'
   return tile.lines.map(([key, n]) => key + ' ' + n).join(' · ')
@@ -224,6 +253,26 @@ export function AppLibrary({
           样例 v2
         </button>
       </div>
+      {catalog.officeVersion && (
+        <div className="office-packs">
+          <button
+            className="tb-secondary"
+            disabled={locked}
+            onClick={() => inspect(mailPack)}
+          >
+            <Mail />
+            邮件管理
+          </button>
+          <button
+            className="tb-secondary"
+            disabled={locked}
+            onClick={() => inspect(calendarPack)}
+          >
+            <CalendarDays />
+            日程管理
+          </button>
+        </div>
+      )}
       {!online && <p role="status">未连接，暂时无法管理应用。</p>}
       {error && (
         <p role="alert">
@@ -250,7 +299,8 @@ export function AppLibrary({
           </h3>
           <p>声明来源 · {preview.manifest.source}</p>
           <p>
-            星屿模块接口 v{preview.manifest.requires} · 仅本地统计 · 无后台程序
+            星屿模块接口 v{preview.manifest.requires} · 仅本机合成数据 ·
+            无后台程序
           </p>
           <div className="app-chips">
             {preview.manifest.modules.map((t) => (
@@ -375,12 +425,20 @@ export function AppLibrary({
                   {app.enabled &&
                     app.scopes.map((scope) => {
                       const granted = app.grants.includes(scope)
+                      const required = parent[scope]
+                      const unavailable =
+                        required && !app.grants.includes(required)
                       const label =
                         (granted ? '撤销' : '授权') + permission[scope]
                       return (
                         <button
                           key={scope}
-                          disabled={locked}
+                          disabled={locked || unavailable}
+                          title={
+                            unavailable
+                              ? '请先授权' + permission[required!]
+                              : undefined
+                          }
                           className="tb-secondary"
                           onClick={() =>
                             propose(
@@ -388,10 +446,10 @@ export function AppLibrary({
                               granted ? 'revoke' : 'grant',
                               label,
                               granted
-                                ? '停止提供这项统计，已添加的磁贴保留位置。'
+                                ? '停止提供这项能力。撤销读取会同时撤销关联写入权限，磁贴保留位置。'
                                 : scopeDetail[scope],
                               granted
-                                ? '已撤销，相关统计已隐藏。'
+                                ? '已撤销，相关内容已隐藏。'
                                 : '已授权，可从下方添加模块。',
                               scope,
                             )
@@ -455,7 +513,10 @@ export function AppLibrary({
                           ? '移除异常的应用包、历史版本及授权，保留任务、成果及操作回执。'
                           : '两端移除「' +
                               app.modules.map((t) => t.name).join('、') +
-                              '」及本地应用包、历史版本和授权。保留任务、成果及操作回执。',
+                              '」及本地应用包、历史版本和授权。保留任务、成果及操作回执。' +
+                              (['mail', 'calendar'].includes(app.id)
+                                ? '合成邮箱、草稿和日历记录保留在本机数据源。'
+                                : ''),
                         '已卸载，其他磁贴保持原状。',
                       )
                     }

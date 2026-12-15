@@ -122,7 +122,7 @@ class Local:
         if action not in FIELDS or set(data) != fields:
             raise ValueError
         for k, v in data.items():
-            if k in ("expires", "revision", "rights", "budget"):
+            if k in ("expires", "revision", "rights", "budget", "start", "minutes", "version"):
                 if type(v) is not int or not 0 <= v < 2**63:
                     raise ValueError
             elif not isinstance(v, str) or not v.strip() or len(v) > 4000:
@@ -135,8 +135,8 @@ class Local:
                 with self.store._transaction(write=True) as db:
                     return routing.change(db, self.chat.chat_id, data)
             if action in apps.ACTIONS:
-                with self.store._transaction(write=action != "app_preview") as db:
-                    return apps.change(db, self.chat.chat_id, data)
+                with self.store._transaction(write=action not in ("app_preview", "app_event_preview")) as db:
+                    return apps.change(db, self.chat.chat_id, data, self.store.clock())
             if action in workbench.ACTIONS:
                 with self.store._transaction(write=True) as db:
                     return workbench.change(db, self.chat.chat_id, data)

@@ -19,12 +19,21 @@ import {
   MoveDiagonal2,
   Plus,
   Package,
+  Mail,
+  CalendarDays,
   RotateCcw,
   SlidersHorizontal,
   X,
 } from 'lucide-react'
 import { AppLibrary, AppTile, appStatus, type AppControls } from './AppLibrary'
-import type { State, TileCatalog, TileId, BuiltinId } from './localApi'
+import type {
+  State,
+  TileCatalog,
+  TileId,
+  BuiltinId,
+  Extension,
+} from './localApi'
+import { OfficeTile, officeSummary } from './OfficeTiles'
 import { useTileLayout, move, type Tile } from './tileLayout'
 import {
   icons,
@@ -34,6 +43,14 @@ import {
   type OpenTile,
 } from './TileContent'
 
+function tileIcon(ext: Extension | undefined, id: TileId) {
+  if (!ext) return icons[id as BuiltinId]
+  return ext.app === 'mail'
+    ? Mail
+    : ext.app === 'calendar'
+      ? CalendarDays
+      : Package
+}
 const sizes = ['紧凑', '标准', '加高']
 const clamp = (n: number, max: number) => Math.max(1, Math.min(n, max))
 type Drag = {
@@ -54,6 +71,7 @@ export function TileBoard({
   visible,
   open,
   labels,
+  appsCurrent,
   online,
   manage,
 }: AppControls & {
@@ -63,10 +81,12 @@ export function TileBoard({
   visible: boolean
   open: OpenTile
   labels: Record<string, string>
+  appsCurrent: (app: string) => boolean
 }) {
   const layout = useTileLayout(catalog, data.chat, mobile)
   const { tiles, change, editing, columns } = layout
   const model = useMemo(() => summary(data), [data])
+  const [book, selectBook] = useState('work')
   const [selectedApp, selectApp] = useState('')
   const [library, show] = useState(false)
   const [position, insert] = useState(-1)
@@ -387,7 +407,7 @@ export function TileBoard({
               <div className="module-options">
                 {available.map((id) => {
                   const m = catalog.modules[id],
-                    Icon = m.extension ? Package : icons[id as BuiltinId]
+                    Icon = tileIcon(m.extension, id)
                   return (
                     <button
                       key={id}
@@ -444,9 +464,13 @@ export function TileBoard({
           {tiles.map(({ id, width, height }, i) => {
             const { name, extension } = catalog.modules[id]
             const builtin = id as BuiltinId
-            const Icon = extension ? Package : icons[builtin]
+            const Icon = tileIcon(extension, id)
+            const availableNow =
+              online && !!extension && appsCurrent(extension.app)
             const count = extension
-              ? appStatus(extension, online)
+              ? availableNow && extension.office
+                ? officeSummary(extension, book, data.now)
+                : appStatus(extension, availableNow)
               : model.counts[builtin]
             const collapsed = !editing && folded.includes(id)
             const target =
@@ -578,11 +602,24 @@ export function TileBoard({
                       ) : (
                         <ModuleBoundary>
                           {extension ? (
-                            <AppTile
-                              tile={extension}
-                              online={online}
-                              inspect={() => inspect(extension.app)}
-                            />
+                            availableNow && extension.office ? (
+                              <OfficeTile
+                                tile={extension}
+                                chat={data.chat}
+                                revision={catalog.revision!}
+                                book={book}
+                                selectBook={selectBook}
+                                manage={manage}
+                                inspect={() => inspect(extension.app)}
+                                now={data.now}
+                              />
+                            ) : (
+                              <AppTile
+                                tile={extension}
+                                online={availableNow}
+                                inspect={() => inspect(extension.app)}
+                              />
+                            )
                           ) : (
                             <TileContent
                               kind={builtin}

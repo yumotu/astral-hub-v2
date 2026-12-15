@@ -1,0 +1,39 @@
+{
+  "browser": "159.0.8154.59",
+  "views": [
+    "1360x860",
+    "390x844",
+    "320x740"
+  ],
+  "packages": [
+    "mail-v1",
+    "calendar-v1"
+  ],
+  "mail": {
+    "unread": [
+      1,
+      0
+    ],
+    "savedVersion": 3,
+    "sendRequests": 0,
+    "lateSnapshotHidden": true
+  },
+  "calendar": {
+    "conflictCancelled": true,
+    "previewZone": "UTC+8",
+    "browserZone": "America/Los_Angeles",
+    "replayResponses": [
+      200,
+      200
+    ],
+    "events": 2,
+    "rescheduledVersion": 2,
+    "staleStatus": 409
+  },
+  "offlineMasked": true,
+  "restart": true,
+  "calendarDisabledMailAvailable": true,
+  "unsavedDraftSurvivedCalendarStop": true,
+  "external": 0,
+  "errors": []
+}

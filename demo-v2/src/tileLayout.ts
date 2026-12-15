@@ -33,6 +33,22 @@ export function useTileLayout(
     height: catalog.modules[key].height,
   })
   const defaults = () => catalog.defaults.map(initial)
+  function firstVisit() {
+    // Optional rehearsal link. Never overwrite an existing local arrangement.
+    if (new URLSearchParams(location.search).get('layout') !== 'office')
+      return defaults()
+    const order = [
+      'mail_inbox',
+      'mail_unread',
+      'calendar_today',
+      'calendar_next',
+    ]
+    const ids = Object.keys(catalog.modules) as TileId[]
+    const samples = order.flatMap((metric) =>
+      ids.filter((k) => catalog.modules[k].extension?.metric === metric),
+    )
+    return [...samples.map(initial), ...defaults()]
+  }
   function parse(raw: string | null): Tile[] | undefined {
     if (!raw) return
     try {
@@ -75,7 +91,7 @@ export function useTileLayout(
   function read(): Snapshot {
     try {
       const raw = localStorage.getItem(slot)
-      if (raw === null) return { raw, tiles: defaults(), warning: '' }
+      if (raw === null) return { raw, tiles: firstVisit(), warning: '' }
       const valid = parse(raw)
       if (valid) return { raw, tiles: valid, warning: '' }
       const previous = parse(localStorage.getItem(slot + '.previous'))

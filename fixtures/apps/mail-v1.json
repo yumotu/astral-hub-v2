@@ -1,0 +1,22 @@
+{
+  "manifest": {
+    "id": "mail",
+    "name": "邮件管理",
+    "source": "星屿 · 本机合成样例",
+    "version": 1,
+    "requires": 1,
+    "modules": [
+      {
+        "id": "unread",
+        "name": "未读摘要",
+        "metric": "mail_unread"
+      },
+      {
+        "id": "inbox",
+        "name": "收件箱",
+        "metric": "mail_inbox"
+      }
+    ]
+  },
+  "sha256": "e16d2f69c842550963c6b0d1fd45e8fdf718737172cfb0af200b61d644147150"
+}

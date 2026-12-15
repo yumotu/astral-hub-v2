@@ -70,7 +70,46 @@ export type Task = Scope & {
 export type BuiltinId =
   'tasks' | 'approvals' | 'projects' | 'usage' | 'results' | 'shares'
 export type TileId = BuiltinId | `app:${string}`
-export type Grant = 'tasks' | 'projects'
+export type Grant =
+  | 'tasks'
+  | 'projects'
+  | 'mail_read'
+  | 'mail_state'
+  | 'mail_draft'
+  | 'work_read'
+  | 'work_write'
+  | 'personal_read'
+  | 'personal_write'
+export type Letter = {
+  id: string
+  sender: string
+  subject: string
+  body: string
+  received: number
+  unread: boolean
+  draft: string | null
+  version: number
+}
+export type Mailbox = {
+  kind: 'mail'
+  state: boolean
+  draft: boolean
+  capacity: number
+  items: Letter[]
+}
+export type Appointment = {
+  id: string
+  title: string
+  start: number
+  minutes: number
+  version: number
+}
+export type CalendarBook = {
+  id: 'work' | 'personal'
+  write: boolean
+  items: Appointment[]
+}
+export type Agenda = { kind: 'calendar'; books: CalendarBook[] }
 export type Manifest = {
   id: string
   name: string
@@ -87,6 +126,7 @@ export type InstalledApp = Manifest & {
   previous: number | null
 }
 export type Extension = {
+  office?: Mailbox | Agenda | null
   app: string
   name: string
   scope: Grant
@@ -95,6 +135,7 @@ export type Extension = {
   lines?: [string, number][]
 }
 export type TileCatalog = {
+  officeVersion?: number
   apps?: InstalledApp[]
   revision?: number
   receipts?: Record<string, string>
@@ -342,22 +383,25 @@ function reconcile(data: State) {
 export function useOwner() {
   const { data: snapshot, status, refresh } = useRead<State>('/api/state')
   // Mask the old revision immediately, including while a stale poll is in flight.
-  const [checkingApps, checkApps] = useState<{
-    chat: string
-    revision: number
-  }>()
+  const [checkingApps, checkApps] = useState<Record<string, number>>({})
+  // A calendar change must not unmount the editor for a different app.
+  function invalidateApp(
+    chat: string,
+    target: string | undefined,
+    revision: number,
+  ) {
+    const key = chat + ':' + (target ?? '*')
+    checkApps((previous) => ({
+      ...previous,
+      [key]: Math.max(previous[key] ?? 0, revision),
+    }))
+  }
   const [changes, changed] = useState<Record<string, number>>({})
   useEffect(() => {
     function invalidate(event: MessageEvent) {
       const update = event.data
       if (update?.kind === 'apps' && update.chat === snapshot?.chat) {
-        checkApps((prev) => ({
-          chat: update.chat,
-          revision: Math.max(
-            prev?.chat === update.chat ? prev!.revision : 0,
-            update.revision,
-          ),
-        }))
+        invalidateApp(update.chat, update.target, update.revision)
         void refresh()
         return
       }
@@ -491,8 +535,13 @@ export function useOwner() {
       if (c.action.startsWith('app_')) {
         // Hide stale projections in this window and peers before the next snapshot.
         const revision = reply.revision ?? Number(c.revision)
-        checkApps({ chat: data.chat, revision })
-        channel?.postMessage({ kind: 'apps', chat: data.chat, revision })
+        invalidateApp(data.chat, reply.target, revision)
+        channel?.postMessage({
+          kind: 'apps',
+          chat: data.chat,
+          target: reply.target,
+          revision,
+        })
         await refresh()
         return reply.target
       }
@@ -520,6 +569,7 @@ export function useOwner() {
         if (target) {
           channel?.postMessage({
             kind: 'apps',
+            target,
             chat: data.chat,
             revision: latest.tileCatalog?.revision,
           })
@@ -540,9 +590,12 @@ export function useOwner() {
       sending.current.delete(c.op)
     }
   }
-  const appsCurrent =
-    !checkingApps ||
-    checkingApps.chat !== data?.chat ||
-    (data?.tileCatalog?.revision ?? 0) >= checkingApps.revision
+  function appsCurrent(app: string) {
+    const prefix = data?.chat + ':'
+    return (
+      (data?.tileCatalog?.revision ?? 0) >=
+      Math.max(checkingApps[prefix + app] ?? 0, checkingApps[prefix + '*'] ?? 0)
+    )
+  }
   return { data, status, refresh, error, pending, send, manage, appsCurrent }
 }

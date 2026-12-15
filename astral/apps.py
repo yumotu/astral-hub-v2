@@ -1,4 +1,4 @@
-"""S18. Declarative local packages, owned by one synthetic main chat.
+"""S18–S20. Declarative local packages, owned by one synthetic main chat.
 
 No package code or file paths cross the registry boundary. Each module selects
 one host projection. The host derives its required grant from that projection.
@@ -8,9 +8,11 @@ import json
 import re
 from uuid import uuid4
 
+from . import office
 from .delegation import IntentConflict
 
 ACTIONS = {
+    **office.ACTIONS,
     "app_preview": "text",
     "app_install": "text revision",
     "app_grant": "app scope revision",
@@ -29,6 +31,7 @@ class PackageError(ValueError):
 
 
 def initialize(db):
+    office.initialize(db)
     db.execute("""CREATE TABLE IF NOT EXISTS local_apps(
         chat_id TEXT REFERENCES main_chats(chat_id), app TEXT, installation TEXT NOT NULL,
         package TEXT NOT NULL, previous TEXT, enabled INTEGER NOT NULL, grants TEXT NOT NULL,
@@ -82,16 +85,19 @@ def unpack(text):
     if not isinstance(m["modules"], list) or not 1 <= len(m["modules"]) <= 6:
         raise PackageError("每个应用需提供 1 至 6 个模块")
     ids = set()
+    metrics = office.PACKAGES.get(m["id"], SCOPES)
     for tile in m["modules"]:
         if (not isinstance(tile, dict) or set(tile) != {"id", "name", "metric"}
                 or not _key(tile["id"]) or tile["id"] in ids or not _label(tile["name"], 12)
-                or not isinstance(tile["metric"], str) or tile["metric"] not in SCOPES):
+                or not isinstance(tile["metric"], str) or tile["metric"] not in metrics):
             raise PackageError("模块编号重复、能力不支持或字段无效")
         ids.add(tile["id"])
     return m
 
 
 def scopes(m):
+    if m["id"] in office.GRANTS:
+        return office.GRANTS[m["id"]][:]
     return sorted({SCOPES[t["metric"]] for t in m["modules"]})
 
 
@@ -115,11 +121,13 @@ def _preview(db, chat, m, current):
     return "install"
 
 
-def change(db, chat, cmd):
+def change(db, chat, cmd, now=0):
     action, op = cmd["action"], cmd["op"]
-    if action != "app_preview":
-        old = db.execute("SELECT digest,app FROM app_changes WHERE chat_id=? AND op=?",
-                         (chat, op)).fetchone()
+    business = action in office.ACTIONS
+    if action not in ("app_preview", "app_event_preview"):
+        old = db.execute("""SELECT digest,app FROM app_changes WHERE chat_id=? AND op=?
+                            UNION ALL SELECT digest,app FROM office_changes WHERE chat=? AND op=?""",
+                         (chat, op, chat, op)).fetchone()
         if old:
             if old[0] != digest(cmd):
                 raise IntentConflict(op)
@@ -127,7 +135,7 @@ def change(db, chat, cmd):
     revision = _version(db, chat)
     if action != "app_preview" and revision != cmd["revision"]:
         raise IntentConflict(op)
-    incoming = unpack(cmd["text"]) if "text" in cmd else None
+    incoming = unpack(cmd["text"]) if action in ("app_preview", "app_install") else None
     app = incoming["id"] if incoming else cmd["app"]
     key = (chat, app)
     row = db.execute("""SELECT package,previous,enabled,grants FROM local_apps
@@ -135,6 +143,14 @@ def change(db, chat, cmd):
     current, grants = None, set()
     if row and action != "app_remove":
         current, grants = _read(app, row[0], row[3])
+    if business:
+        if not row or not row[2]:
+            raise PermissionError
+        result = office.change(db, chat, cmd, grants, now, digest)
+        if action == "app_event_preview":
+            return result
+        db.execute("INSERT INTO office_changes VALUES(?,?,?,?)", (chat, op, digest(cmd), app))
+        return {"target": app, "revision": revision}
     if incoming:
         kind = _preview(db, chat, incoming, current)
         if action == "app_preview":
@@ -170,9 +186,12 @@ def change(db, chat, cmd):
         if not row[2] or scope not in scopes(current):
             raise PermissionError
         if action == "app_grant":
+            if scope in office.PARENT and office.PARENT[scope] not in grants:
+                raise PermissionError
             grants.add(scope)
         else:
             grants.discard(scope)
+            grants.difference_update(k for k, parent in office.PARENT.items() if parent == scope)
         db.execute("UPDATE local_apps SET grants=? WHERE chat_id=? AND app=?",
                    (json.dumps(sorted(grants)), *key))
     db.execute("INSERT INTO app_changes VALUES(?,?,?,?)", (chat, op, digest(cmd), app))
@@ -219,6 +238,19 @@ def catalog(db, chat, builtins, tasks, board, projects):
         grants = sorted(allowed) if enabled else []
         apps.append(dict(**m, enabled=bool(enabled), grants=grants, scopes=scopes(m),
                          previous=rollback))
+        if app in office.PACKAGES:
+            try:
+                content = office.snapshot(db, chat, app, grants) if enabled else None
+                status = "disabled" if not enabled else "ready" if content else "locked"
+            except Exception:
+                # Fail just this app closed, never substitute the preceding private projection.
+                content, status = None, "error"
+            for tile in m["modules"]:
+                modules["app:" + installation + ":" + tile["id"]] = dict(
+                    name=tile["name"], width=1 if tile["metric"] in ("mail_unread", "calendar_today") else 2,
+                    height=2, extension=dict(app=app, name=m["name"], scope=scopes(m)[0],
+                                             status=status, metric=tile["metric"], office=content))
+            continue
         for tile in m["modules"]:
             metric = tile["metric"]
             scope = SCOPES[metric]
@@ -235,4 +267,6 @@ def catalog(db, chat, builtins, tasks, board, projects):
             modules["app:" + installation + ":" + tile["id"]] = dict(
                 name=tile["name"], width=1, height=2, extension=extension)
     return dict(builtins, modules=modules, apps=apps, revision=_version(db, chat),
-                receipts=dict(db.execute("SELECT op,app FROM app_changes WHERE chat_id=?", (chat,))))
+                receipts=dict(db.execute("""SELECT op,app FROM app_changes WHERE chat_id=?
+                    UNION ALL SELECT op,app FROM office_changes WHERE chat=?""", (chat, chat))),
+                officeVersion=1)

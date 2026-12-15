@@ -1,0 +1,244 @@
+.office-packs,
+.office-line,
+.office-byline,
+.mail-number,
+.office-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.office-packs {
+  flex-wrap: wrap;
+  margin-block: 10px;
+}
+.office-packs button {
+  border-radius: 10px;
+  background: white;
+}
+.office-packs svg,
+.office-byline svg {
+  color: #496885;
+}
+.office-packs button:last-child svg {
+  color: #ae5535;
+}
+.work-tile[data-tile^='app:']:has(.lucide-mail) .tile-icon {
+  background: #e8f0f9;
+  color: #416789;
+}
+.work-tile[data-tile^='app:']:has(.lucide-calendar-days) .tile-icon {
+  background: #fbede6;
+  color: #a75338;
+}
+.office-content {
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 0 1px;
+}
+.office-line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.office-line select,
+.office-line button {
+  padding: 5px 10px;
+  min-height: 32px;
+  font-size: 12px;
+}
+.office-content .office-soft,
+.office-sheet .office-soft {
+  color: #345d50;
+  background: #eef4ef;
+  gap: 4px;
+}
+.office-content .office-soft:hover,
+.office-sheet .office-soft:hover {
+  background: #dfece2;
+}
+.office-content small,
+.office-byline,
+.office-sheet small,
+.office-empty {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.office-content .zone-note {
+  display: block;
+  margin: 6px 0;
+}
+.office-content small[role='status'] {
+  color: #30604c;
+}
+.office-empty {
+  justify-content: center;
+  padding: 20px 0;
+}
+.mail-number {
+  color: #526e91;
+}
+.mail-number b {
+  font-size: 24px;
+  font-weight: 550;
+}
+.office-row {
+  display: flex;
+  width: 100%;
+  padding: 9px 2px;
+  gap: 10px;
+  text-align: left;
+  justify-content: flex-start;
+  border-radius: 8px;
+}
+.office-row:hover {
+  background: #f8f7f3;
+}
+.office-row + .office-row {
+  border-top: 1px solid var(--border-subtle);
+}
+.office-row span {
+  min-width: 0;
+  flex: 1;
+}
+.office-row span strong,
+.office-row span small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.office-row span strong {
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 500;
+}
+.office-row .unread + span strong {
+  font-weight: 650;
+}
+.office-row i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+}
+.office-row i.unread {
+  background: #537eae;
+}
+.office-row.appointment span {
+  border-left: 3px solid #c98162;
+  padding-left: 9px;
+}
+.office-row.appointment:nth-child(even) span {
+  border-color: #799d91;
+}
+.office-row.appointment svg,
+.all-events {
+  color: var(--ink-muted);
+}
+.office-sheet {
+  background: #fffefa;
+  color: var(--ink-primary);
+  width: min(470px, calc(100vw - 24px));
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  margin: auto;
+  border: 1px solid #e6e3dc;
+  box-shadow: 0 20px 80px #231e1726;
+  border-radius: 22px;
+  padding: 18px 22px 24px;
+  font-size: 14px;
+  line-height: 1.65;
+  outline: none;
+  overscroll-behavior: contain;
+}
+.office-sheet::backdrop {
+  background: rgba(36, 32, 24, 0.27);
+  backdrop-filter: blur(3px);
+}
+.office-sheet h2 {
+  font-size: 21px;
+  font-weight: 630;
+  line-height: 1.4;
+  margin: 9px 0;
+}
+.office-sheet label {
+  display: grid;
+  gap: 6px;
+  margin-top: 13px;
+  font-size: 13px;
+  color: #605e56;
+  min-width: 0;
+}
+.office-sheet input,
+.office-sheet select,
+.office-sheet textarea {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  background: #fff;
+  border-radius: 12px;
+  color: var(--ink-primary);
+  font-size: 14px;
+  width: 100%;
+  min-width: 0;
+}
+.office-sheet fieldset {
+  min-width: 0;
+}
+.office-sheet .office-line label {
+  flex: 1;
+}
+.office-body {
+  font-size: 15px;
+  white-space: pre-wrap;
+  line-height: 1.85;
+  margin: 16px 0 12px;
+}
+.office-sheet .primary,
+.office-sheet > .office-soft {
+  margin-top: 14px;
+  min-height: 38px;
+  padding-inline: 16px;
+}
+.office-sheet [role='alert'] {
+  color: #8b4327;
+  background: #fdf0e8;
+  padding: 10px;
+  border-radius: 10px;
+  margin-top: 10px;
+}
+.office-sheet [role='status'] {
+  color: #356854;
+  margin-top: 10px;
+}
+.event-review {
+  background: #f3f2ed;
+  border-radius: 14px;
+  margin-top: 16px;
+  padding: 14px;
+  font-size: 13px;
+}
+.event-review .office-line {
+  margin-top: 12px;
+}
+.event-review .primary {
+  margin: 0;
+}
+@media (max-width: 500px) {
+  .office-sheet {
+    padding: 14px 16px 18px;
+  }
+  .office-sheet input,
+  .office-sheet select,
+  .office-sheet textarea {
+    padding-inline: 8px;
+  }
+}
+@container (max-width:270px) {
+  .office-line {
+    gap: 4px;
+  }
+  .office-content .office-line button,
+  .office-content .office-line select {
+    padding-inline: 6px;
+  }
+}

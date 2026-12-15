@@ -1,0 +1,22 @@
+{
+  "manifest": {
+    "id": "calendar",
+    "name": "日程管理",
+    "source": "星屿 · 本机合成样例",
+    "version": 1,
+    "requires": 1,
+    "modules": [
+      {
+        "id": "today",
+        "name": "今日安排",
+        "metric": "calendar_today"
+      },
+      {
+        "id": "next",
+        "name": "近期事项",
+        "metric": "calendar_next"
+      }
+    ]
+  },
+  "sha256": "9e5166d135c226916e19541a39d808731c8d9dd495e861eb715cecf116480aa7"
+}
