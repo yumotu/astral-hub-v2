@@ -1,0 +1,22 @@
+{
+  "manifest": {
+    "id": "brief",
+    "name": "工作简报",
+    "source": "星屿 · 本机合成样例",
+    "version": 1,
+    "requires": 1,
+    "modules": [
+      {
+        "id": "progress",
+        "name": "任务进度",
+        "metric": "progress"
+      },
+      {
+        "id": "results",
+        "name": "成果速览",
+        "metric": "results"
+      }
+    ]
+  },
+  "sha256": "f14a4808ce3b622c27cddd27aba99a407f4c6b16a03e795efe4c56da02654342"
+}

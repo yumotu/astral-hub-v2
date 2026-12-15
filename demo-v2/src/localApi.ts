@@ -67,13 +67,44 @@ export type Task = Scope & {
   writes: number
   artifact: Artifact | null
 }
-export type TileId =
+export type BuiltinId =
   'tasks' | 'approvals' | 'projects' | 'usage' | 'results' | 'shares'
+export type TileId = BuiltinId | `app:${string}`
+export type Grant = 'tasks' | 'projects'
+export type Manifest = {
+  id: string
+  name: string
+  source: string
+  version: number
+  requires: number
+  modules: { id: string; name: string; metric: string }[]
+}
+export type InstalledApp = Manifest & {
+  unavailable?: boolean
+  enabled: boolean
+  grants: Grant[]
+  scopes: Grant[]
+  previous: number | null
+}
+export type Extension = {
+  app: string
+  name: string
+  scope: Grant
+  metric: string
+  status: 'disabled' | 'locked' | 'ready' | 'error'
+  lines?: [string, number][]
+}
 export type TileCatalog = {
+  apps?: InstalledApp[]
+  revision?: number
+  receipts?: Record<string, string>
   version: number
   columns: { desktop: number; mobile: number }
   heights: number[]
-  modules: Record<TileId, { name: string; width: number; height: number }>
+  modules: Record<
+    TileId,
+    { name: string; width: number; height: number; extension?: Extension }
+  >
   defaults: TileId[]
 }
 export type State = {
@@ -143,7 +174,7 @@ export const channel =
     : new BroadcastChannel('astral-local-revoke')
 
 class Refused extends Error {}
-async function api<T>(
+export async function api<T>(
   path: string,
   command?: Command,
   chat?: string,
@@ -311,10 +342,25 @@ function reconcile(data: State) {
 export function useOwner() {
   const { data: snapshot, status, refresh } = useRead<State>('/api/state')
   // Mask the old revision immediately, including while a stale poll is in flight.
+  const [checkingApps, checkApps] = useState<{
+    chat: string
+    revision: number
+  }>()
   const [changes, changed] = useState<Record<string, number>>({})
   useEffect(() => {
     function invalidate(event: MessageEvent) {
       const update = event.data
+      if (update?.kind === 'apps' && update.chat === snapshot?.chat) {
+        checkApps((prev) => ({
+          chat: update.chat,
+          revision: Math.max(
+            prev?.chat === update.chat ? prev!.revision : 0,
+            update.revision,
+          ),
+        }))
+        void refresh()
+        return
+      }
       if (update?.kind !== 'preference' || update.chat !== snapshot?.chat)
         return
       const key = [update.chat, update.project, update.expert].join(':')
@@ -437,7 +483,19 @@ export function useOwner() {
     sending.current.add(c.op)
     warn('')
     try {
-      const reply = await api<{ target: string }>('/api/action', c, data.chat)
+      const reply = await api<{ target: string; revision?: number }>(
+        '/api/action',
+        c,
+        data.chat,
+      )
+      if (c.action.startsWith('app_')) {
+        // Hide stale projections in this window and peers before the next snapshot.
+        const revision = reply.revision ?? Number(c.revision)
+        checkApps({ chat: data.chat, revision })
+        channel?.postMessage({ kind: 'apps', chat: data.chat, revision })
+        await refresh()
+        return reply.target
+      }
       if (
         !['import', 'route_scene'].includes(c.action) &&
         !c.action.startsWith('board_')
@@ -454,6 +512,21 @@ export function useOwner() {
     } catch (e) {
       const latest = await refresh()
       if (
+        c.action.startsWith('app_') &&
+        !(e instanceof Refused) &&
+        latest?.chat === data.chat
+      ) {
+        const target = latest.tileCatalog?.receipts?.[c.op]
+        if (target) {
+          channel?.postMessage({
+            kind: 'apps',
+            chat: data.chat,
+            revision: latest.tileCatalog?.revision,
+          })
+          return target
+        }
+      }
+      if (
         !(e instanceof Refused) &&
         c.action.startsWith('board_') &&
         latest?.chat === data.chat &&
@@ -467,5 +540,9 @@ export function useOwner() {
       sending.current.delete(c.op)
     }
   }
-  return { data, status, refresh, error, pending, send, manage }
+  const appsCurrent =
+    !checkingApps ||
+    checkingApps.chat !== data?.chat ||
+    (data?.tileCatalog?.revision ?? 0) >= checkingApps.revision
+  return { data, status, refresh, error, pending, send, manage, appsCurrent }
 }

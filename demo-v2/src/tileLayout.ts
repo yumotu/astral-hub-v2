@@ -40,12 +40,20 @@ export function useTileLayout(
       if (
         version !== catalog.version ||
         !Array.isArray(tiles) ||
-        tiles.length > Object.keys(catalog.modules).length
+        tiles.length > 6 + 12 * 6
       )
         return
       const seen = new Set()
       const clean: Tile[] = []
       for (const { id, width, height } of tiles) {
+        // A removed installation has a unique namespace. Discard its references
+        // without resetting the rest of the user's saved arrangement.
+        if (
+          typeof id === 'string' &&
+          id.startsWith('app:') &&
+          !Object.prototype.hasOwnProperty.call(catalog.modules, id)
+        )
+          continue
         if (
           typeof id !== 'string' ||
           !Object.prototype.hasOwnProperty.call(catalog.modules, id) ||
@@ -104,7 +112,7 @@ export function useTileLayout(
       window.removeEventListener('storage', changed)
       window.removeEventListener('pageshow', sync)
     }
-  }, [slot, catalog.version])
+  }, [slot, catalog.version, catalog.revision])
   function start() {
     report('')
     edit({ base: saved.raw, tiles: saved.tiles })
@@ -129,7 +137,7 @@ export function useTileLayout(
         const raw = JSON.stringify({
           version: catalog.version,
           revision: id(),
-          tiles: draft.tiles,
+          tiles: visible(draft.tiles),
         })
         const valid = parse(raw)
         if (!valid) throw new Error('layout')
@@ -147,11 +155,12 @@ export function useTileLayout(
       wait(false)
     }
   }
+  const visible = (items: Tile[]) => items.filter((t) => catalog.modules[t.id])
   const stale = !!draft && draft.base !== saved.raw
   return {
     columns,
     initial,
-    tiles: draft?.tiles ?? saved.tiles,
+    tiles: visible(draft?.tiles ?? saved.tiles),
     editing: !!draft,
     busy,
     stale,

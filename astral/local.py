@@ -6,7 +6,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from threading import RLock
 
-from . import routing, workbench
+from . import apps, routing, workbench
 from .delegation import Intent, IntentConflict
 from .experts import ACTIONS, PROJECTS, Experts, preferred_source
 from .store import Principal, Store
@@ -16,7 +16,7 @@ OWNER = Principal("local", "user-a")
 RECIPIENT = Principal("local", "user-b")
 WRITE = ("d1", "写入一次", "合成设备的摘要副本")
 FIELDS = {
-    **ACTIONS, **workbench.ACTIONS,
+    **ACTIONS, **workbench.ACTIONS, **apps.ACTIONS,
     "route_scene": "scene revision",
     "message": "text", "delegate": "text mode", "preview": "task",
     "approve": "task request expires", "reject": "task request", "cancel": "task",
@@ -45,6 +45,7 @@ class Local:
         self.executor.initialize()
         with self.store._transaction(write=True) as db:
             workbench.initialize(db)
+            apps.initialize(db)
             routing.initialize(db)
 
     def _message(self, op, text, mode, project="p1", expert="e1", revision=0, thread="main",
@@ -133,6 +134,9 @@ class Local:
             if action == "route_scene":
                 with self.store._transaction(write=True) as db:
                     return routing.change(db, self.chat.chat_id, data)
+            if action in apps.ACTIONS:
+                with self.store._transaction(write=action != "app_preview") as db:
+                    return apps.change(db, self.chat.chat_id, data)
             if action in workbench.ACTIONS:
                 with self.store._transaction(write=True) as db:
                     return workbench.change(db, self.chat.chat_id, data)
@@ -266,13 +270,16 @@ class Local:
             tasks = [self._describe(db, project, t) for project in self.projects.values()
                      for t in project._tasks(db) if t.task_id in positions]
             tasks.sort(key=lambda t: positions[t["task_id"]])
+            board = workbench.snapshot(db, self.chat.chat_id)
             return dict(messages=messages, tasks=tasks, shares=shares,
                         taskIndex=workbench.task_index(tasks),
                         boardReceipts=dict(db.execute(
                             "SELECT op,thread FROM board_changes WHERE chat_id=?", (self.chat.chat_id,))),
-                        board=workbench.snapshot(db, self.chat.chat_id),
+                        board=board,
                         routing=routing.catalog(db, self.chat.chat_id, self.store.clock()),
-                        tileCatalog=workbench.TILES, workspaces=workbench.WORKSPACES,
+                        tileCatalog=apps.catalog(db, self.chat.chat_id, workbench.TILES,
+                                                 tasks, board, PROJECTS),
+                        workspaces=workbench.WORKSPACES,
                         projects={key: dict(name=p["name"], sources=list(p["sources"]))
                                   for key, p in PROJECTS.items()},
                         sources={k: v for p in PROJECTS.values() for k, v in p["sources"].items()},

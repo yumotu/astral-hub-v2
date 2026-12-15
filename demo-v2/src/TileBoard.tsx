@@ -18,11 +18,13 @@ import {
   LayoutGrid,
   MoveDiagonal2,
   Plus,
+  Package,
   RotateCcw,
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import type { State, TileCatalog, TileId } from './localApi'
+import { AppLibrary, AppTile, appStatus, type AppControls } from './AppLibrary'
+import type { State, TileCatalog, TileId, BuiltinId } from './localApi'
 import { useTileLayout, move, type Tile } from './tileLayout'
 import {
   icons,
@@ -52,7 +54,9 @@ export function TileBoard({
   visible,
   open,
   labels,
-}: {
+  online,
+  manage,
+}: AppControls & {
   data: State
   catalog: TileCatalog
   mobile: boolean
@@ -63,6 +67,7 @@ export function TileBoard({
   const layout = useTileLayout(catalog, data.chat, mobile)
   const { tiles, change, editing, columns } = layout
   const model = useMemo(() => summary(data), [data])
+  const [selectedApp, selectApp] = useState('')
   const [library, show] = useState(false)
   const [position, insert] = useState(-1)
   const [folded, fold] = useState<TileId[]>([])
@@ -77,11 +82,20 @@ export function TileBoard({
     edgeScroll.current = undefined
   }
   useEffect(() => stopScroll, [])
+  // A peer can uninstall a module mid-gesture, invalidating all later tile indices.
+  useLayoutEffect(() => {
+    if (drag && drag.original.some((tile, i) => tile.id !== tiles[i]?.id)) {
+      stopScroll()
+      track(undefined)
+    }
+  }, [drag, tiles])
   const longPress = useRef<number>()
   const restore = useRef<{ top: number; focus?: HTMLElement }>()
   const [preview, mark] = useState(false)
   const available = (Object.keys(catalog.modules) as TileId[]).filter(
-    (id) => !tiles.some((t) => t.id === id),
+    (id) =>
+      catalog.modules[id].extension?.status !== 'disabled' &&
+      !tiles.some((t) => t.id === id),
   )
   const limit = (n: number) =>
     clamp(
@@ -116,6 +130,10 @@ export function TileBoard({
     insert(-1)
     say('')
     if (withLibrary) pane.current?.scrollTo(0, 0)
+  }
+  function inspect(app: string) {
+    selectApp(app)
+    begin(true)
   }
   function close() {
     show(false)
@@ -353,13 +371,23 @@ export function TileBoard({
                 <X />
               </button>
             </div>
+            {catalog.apps && (
+              <AppLibrary
+                catalog={catalog}
+                chat={data.chat}
+                online={online}
+                manage={manage}
+                selected={selectedApp}
+                select={selectApp}
+              />
+            )}
             {!available.length ? (
-              <p>内置模块已全部添加。</p>
+              <p>可用模块已全部添加。</p>
             ) : (
               <div className="module-options">
                 {available.map((id) => {
                   const m = catalog.modules[id],
-                    Icon = icons[id]
+                    Icon = m.extension ? Package : icons[id as BuiltinId]
                   return (
                     <button
                       key={id}
@@ -370,6 +398,7 @@ export function TileBoard({
                       <span>
                         {m.name}
                         <small>
+                          {m.extension && m.extension.name + ' · '}
                           {layout.initial(id).width} 列 · {sizes[m.height - 1]}
                         </small>
                       </span>
@@ -413,8 +442,12 @@ export function TileBoard({
           onPointerCancel={(e) => end(e, true)}
         >
           {tiles.map(({ id, width, height }, i) => {
-            const { name } = catalog.modules[id],
-              Icon = icons[id]
+            const { name, extension } = catalog.modules[id]
+            const builtin = id as BuiltinId
+            const Icon = extension ? Package : icons[builtin]
+            const count = extension
+              ? appStatus(extension, online)
+              : model.counts[builtin]
             const collapsed = !editing && folded.includes(id)
             const target =
               id === 'projects'
@@ -498,16 +531,18 @@ export function TileBoard({
                       </button>
                       <button
                         disabled={id === 'usage' && !data.routing}
-                        aria-label={'打开' + name}
+                        aria-label={(extension ? '管理模块' : '打开') + name}
                         onClick={() =>
-                          visit(
-                            target,
-                            id === 'approvals'
-                              ? model.approvals[0]?.task_id
-                              : id === 'results'
-                                ? model.results[0]?.task_id
-                                : undefined,
-                          )
+                          extension
+                            ? inspect(extension.app)
+                            : visit(
+                                target,
+                                id === 'approvals'
+                                  ? model.approvals[0]?.task_id
+                                  : id === 'results'
+                                    ? model.results[0]?.task_id
+                                    : undefined,
+                              )
                         }
                       >
                         <ArrowUpRight />
@@ -529,7 +564,7 @@ export function TileBoard({
                   )}
                 </div>
                 {collapsed ? (
-                  <div className="tile-folded">{model.counts[id]}</div>
+                  <div className="tile-folded">{count}</div>
                 ) : (
                   <>
                     <div
@@ -539,16 +574,24 @@ export function TileBoard({
                       }}
                     >
                       {editing && height === 1 ? (
-                        <div className="tile-preview">{model.counts[id]}</div>
+                        <div className="tile-preview">{count}</div>
                       ) : (
                         <ModuleBoundary>
-                          <TileContent
-                            kind={id}
-                            data={data}
-                            model={model}
-                            open={visit}
-                            labels={labels}
-                          />
+                          {extension ? (
+                            <AppTile
+                              tile={extension}
+                              online={online}
+                              inspect={() => inspect(extension.app)}
+                            />
+                          ) : (
+                            <TileContent
+                              kind={builtin}
+                              data={data}
+                              model={model}
+                              open={visit}
+                              labels={labels}
+                            />
+                          )}
                         </ModuleBoundary>
                       )}
                     </div>

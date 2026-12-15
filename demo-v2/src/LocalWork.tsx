@@ -334,6 +334,7 @@ export function Work({
   back,
   mobile,
   manage,
+  appsCurrent = false,
   notifications = false,
   scope,
 }: {
@@ -343,6 +344,7 @@ export function Work({
   back: (key: string) => void
   mobile?: boolean
   manage?: (c: Command) => Promise<string | undefined>
+  appsCurrent?: boolean
   notifications?: boolean
   scope?: Scope
 }) {
@@ -575,6 +577,8 @@ export function Work({
           data={ctx.data}
           mobile={!!mobile}
           catalog={catalog}
+          online={ctx.online && appsCurrent}
+          manage={manage!}
           visible={overview}
           open={openTile}
           labels={labels}

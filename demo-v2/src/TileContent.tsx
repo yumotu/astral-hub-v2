@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Folders,
 } from 'lucide-react'
-import { type State, type TileId, type Task } from './localApi'
+import { type State, type BuiltinId, type Task } from './localApi'
 import { taskIndex, timeLabel } from './TaskIndex'
 
 export const icons = {
@@ -43,7 +43,7 @@ export function summary(data: State) {
   const shares = data.shares.filter(
     (s) => !s.revoked && s.expires > data.now && byId.get(s.task)?.artifact,
   )
-  const counts: Record<TileId, string> = {
+  const counts: Record<BuiltinId, string> = {
     tasks: active.length + ' 项进行中 · ' + index.artifacts + ' 份成果',
     approvals: approvals.length + ' 项待处理',
     projects: Object.keys(data.projects).length + ' 个项目',
@@ -96,7 +96,7 @@ export function TileContent({
   open,
   labels,
 }: {
-  kind: TileId
+  kind: BuiltinId
   data: State
   model: Summary
   open: OpenTile

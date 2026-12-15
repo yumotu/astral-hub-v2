@@ -463,7 +463,8 @@ function Chat({
 }
 
 function Owner() {
-  const { data, status, send, pending, error, refresh, manage } = useOwner()
+  const { data, status, send, pending, error, refresh, manage, appsCurrent } =
+    useOwner()
   const { active, threads, switchTo, create } = useThreads(data)
   const [scope, choose] = useState<Scope>({ expert: 'e1', project: 'p1' })
   useLayoutEffect(() => {
@@ -699,6 +700,7 @@ function Owner() {
                     key={ctx.data.chat}
                     ctx={ctx}
                     manage={manage}
+                    appsCurrent={appsCurrent}
                     mobile={mobile}
                     selected={workTask}
                     select={chooseWork}

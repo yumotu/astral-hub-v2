@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .apps import PackageError
 from .local import Local, IntentConflict
 
 DIST = Path(__file__).resolve().parents[1] / "demo-v2/dist/local"
@@ -52,7 +53,10 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 32768:
                 raise ValueError
-            return self.respond(app.command(json.loads(self.rfile.read(size).decode())))
+            cmd = json.loads(self.rfile.read(size).decode())
+            if isinstance(cmd, dict) and str(cmd.get("action")).startswith("app_") and not chat:
+                raise PermissionError
+            return self.respond(app.command(cmd))
         if path == "/api/state":
             return self.respond(app.state())
         if re.fullmatch("/api/inbox/[a-f0-9]{32}", path):
@@ -71,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond({"error": "内容已变，请重新确认"}, 409)
         except PermissionError:
             self.respond({"error": "操作不可用，请刷新并重新核对授权或预览"}, 403)
+        except PackageError as exc:
+            self.respond({"error": str(exc)}, 400)
         except ValueError:
             self.respond({"error": "请求无效，请检查内容或操作范围"}, 400)
         except ConnectionError:

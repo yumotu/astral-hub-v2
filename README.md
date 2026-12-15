@@ -4,6 +4,12 @@
 
 **P4 统一工作台进行中 · 2026-12-15。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03](docs/t03.md) 通过技术复核，[T04 记忆与单专家运行](docs/t04.md)已接入本地仿真。用户已验收 P2 本地仿真。P3 已完成 [T05 原生会话探针](docs/t05.md)和 [T06 配对与双端仿真](docs/t06.md)。用户限定本机隔离仿真，真机和 Linux 中转保留待验，已授权启动 P4。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
 
+**P4 第四批待验收** 见 [T07 本地应用侧载与模块注册](docs/t07.md#apps)。打开[桌面工作台](http://127.0.0.1:8770/?view=desktop#work)和[手机工作台](http://127.0.0.1:8770/?view=mobile#work)，在「添加模块」里点「样例 v1」预览工作简报，也可从本地选择 [v1 应用包](fixtures/apps/brief-v1.json)。安装、授权和保存布局分别确认。仅使用本机合成数据。
+
+```sh
+npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8770 --data-dir .local/p4-apps
+```
+
 **P4 第三批待验收** 见 [T07 磁贴工作台与自定义布局](docs/t07.md#tiles)。打开[桌面工作台](http://127.0.0.1:8769/?view=desktop#work)和[手机工作台](http://127.0.0.1:8769/?view=mobile#work)，试用「编辑布局」和「添加模块」。两端共享合成任务，各自保存布局。
 
 ```sh

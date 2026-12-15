@@ -1,0 +1,43 @@
+{
+  "browser": "159.0.8154.59",
+  "views": [
+    "1360x860",
+    "390x844",
+    "320x740"
+  ],
+  "initialModules": 2,
+  "upgradeModules": 3,
+  "afterRollback": 2,
+  "afterRemoval": 0,
+  "installsIncludingUpgrade": 2,
+  "revision": 10,
+  "taskCalls": [
+    1,
+    1
+  ],
+  "taskWrites": [
+    0,
+    0
+  ],
+  "external": 0,
+  "errors": [],
+  "checked": [
+    "file-preview-cancel",
+    "lost-install-response",
+    "stale-peer-preview",
+    "duplicate",
+    "locked-until-grant",
+    "independent-layout",
+    "bad-checksum",
+    "incompatible-upgrade",
+    "added-permission-denied",
+    "grant-revoke",
+    "rollback",
+    "restart",
+    "offline-mask",
+    "projection-error",
+    "disable-enable",
+    "remove-cancel",
+    "uninstall-reload"
+  ]
+}
