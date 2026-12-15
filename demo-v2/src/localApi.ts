@@ -149,6 +149,7 @@ export type TileCatalog = {
   defaults: TileId[]
 }
 export type State = {
+  fileSpaces?: import('./FilePanel').FileSpace[] | null
   collaboration?: import('./Collaboration').Collaboration
   tileCatalog?: TileCatalog
   chat: string
@@ -306,6 +307,11 @@ export function useRead<T>(path: string, recipient = false) {
       if (suspended.current && !document.hidden) visible()
     }
     function revoked(e: MessageEvent) {
+      if (e.data?.kind === 'files' && path === e.data.path) {
+        if (e.data.mask) clear()
+        if (!document.hidden) void refresh()
+        return
+      }
       if (
         recipient &&
         (path === '/api/inbox/' + e.data ||

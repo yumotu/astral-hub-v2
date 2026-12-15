@@ -2,19 +2,31 @@
 
 [合成样例](../fixtures/scenarios.json) 定义验收输入及预期。用相同场景编号串联每次 Demo、契约测试、真机与正式候选结果。
 
-## P4 · T07 统一工作台 · 2026-12-15 · 进行中
+## P5 · T08 受控工作环境 · 2026-12-15 · 首批待验收
+
+用户确认 P4 本地仿真通过，授权 T08 首批。基线 `d5898d123a92579a5c45934dc339df01bc9e0aab`。文件仿真限定独立临时目录及合成账号 A。149 项 Python 测试通过，含 [9 组文件测试](../tests/test_file_lab.py)。两套本地构建与 11 套浏览器仿真通过。Chrome 159.0.8154.59 在 1360 × 860、390 × 844、320 × 740 完成[文件专项](../demo-v2/check-files.mjs)，见[实测摘要](evidence/t08-files.json)及[步骤、截图与回退](t08.md)。没有接入真实服务，未验真机、多用户鉴权与外部程序并发改写。
+
+### P5 仿真证据
+
+|编号|实测结果|
+|---|---|
+|S08|文件审批绑定设备与目标版本。切错设备返回 403，过期、拒绝、主动撤销及领取后撤权写入 0 次。撤权后文件与记录隐藏，恢复读取后旧请求返回 409。已观察到的过期和冲突不会因时钟回拨或重新授权消失。|
+|S09|同一操作经两宿主并发投递 6 次，底层写入仅调用 1 次。双端丢弃执行响应后按编号查回，重复投递和重启未再次写入。另注入文件落盘与回执提交之间的中断，保持结果未知，回查摘要不自动计为成功。|
+|S15|页面 Agent 发起编辑与预览，人工批准前执行返回 409，服务启动请求不受支持。手机批准、桌面执行，首条增 2 行删 1 行，仅写入 1 次，Windows 同名文件未变。竞争中手机先写，旧审批 409。空目录演练新建、移除和重新审批恢复。外部请求与页面错误均为 0。|
+
+## P4 · T07 统一工作台 · 2026-12-15 · 本地仿真已获用户验收
 
 授权基线 `251b18cfdb1df5986611e17684422c0bd6cb0888`。115 项 Python 测试通过，含 3 项工作台测试。本地构建和 Chrome 159.0.8154.59 的 S13 与 P2 联调通过。见 [T07 步骤与回退](t07.md)。
 
-第二批基线 `78b20ae265a20904b04c947caae377c3ffcc7fbd`。123 项 Python 测试通过，含 [8 组路由与索引测试](../tests/test_routing.py)。本地构建、[双端路由脚本](../demo-v2/check-routing.mjs)、项目与对话、审批与分享联调、专家委派、断线恢复共 5 套 Chrome 脚本通过。见[实测摘要](evidence/t07-routing.json)、[手机资源卡](evidence/t07-picker.png)和[桌面筛选](evidence/t07-filters.png)。第二批待用户验收。S10–S12 只记录本批对应的工作台行为。P4 同实例邀请 S07、原生工具跳转和其余布局待验。
+第二批基线 `78b20ae265a20904b04c947caae377c3ffcc7fbd`。123 项 Python 测试通过，含 [8 组路由与索引测试](../tests/test_routing.py)。本地构建、[双端路由脚本](../demo-v2/check-routing.mjs)、项目与对话、审批与分享联调、专家委派、断线恢复共 5 套 Chrome 脚本通过。见[实测摘要](evidence/t07-routing.json)、[手机资源卡](evidence/t07-picker.png)和[桌面筛选](evidence/t07-filters.png)。第二批已获用户验收。S10–S12 只记录本批对应的工作台行为。P4 同实例邀请 S07、原生工具跳转和其余布局待验。
 
-第三批基线 `90e1122b46a1fdfd975974d3b6e315d3351b9276`。124 项 Python 测试、本地构建与 6 套 Chrome 159.0.8154.59 仿真通过。新增[磁贴与布局脚本](../demo-v2/check-tiles.mjs)，并复跑前五套。修复从任务回到原对话时延迟聚焦可能打断输入的问题，专家脚本新增原消息焦点核对。见[第三批操作与回退](t07.md#tiles)、[实测摘要](evidence/t07-tiles.json)、[桌面编辑](evidence/t07-tiles-desktop-edit.png)和[手机模块库](evidence/t07-tiles-phone-library.png)。第三批待用户验收。账号隔离使用模拟空身份，未做真实登录或真机测试。S18–S20 侧载、邮件、日程尚未启动。
+第三批基线 `90e1122b46a1fdfd975974d3b6e315d3351b9276`。124 项 Python 测试、本地构建与 6 套 Chrome 159.0.8154.59 仿真通过。新增[磁贴与布局脚本](../demo-v2/check-tiles.mjs)，并复跑前五套。修复从任务回到原对话时延迟聚焦可能打断输入的问题，专家脚本新增原消息焦点核对。见[第三批操作与回退](t07.md#tiles)、[实测摘要](evidence/t07-tiles.json)、[桌面编辑](evidence/t07-tiles-desktop-edit.png)和[手机模块库](evidence/t07-tiles-phone-library.png)。第三批已获用户验收。账号隔离使用模拟空身份，未做真实登录或真机测试。S18–S20 侧载、邮件、日程尚未启动。
 
-第四批基线 `3cba80f40dbcb59b7b469722777f801796b4cfe5`。本地构建、130 项 Python 测试与 7 套 Chrome 159.0.8154.59 仿真脚本通过。新增 [6 组应用注册测试](../tests/test_apps.py)与[双端安装脚本](../demo-v2/check-apps.mjs)，复跑磁贴、项目、联调、路由、恢复及专家脚本。见[操作与回退](t07.md#apps)、[实测摘要](evidence/t07-apps.json)、[桌面预览](evidence/t07-apps-desktop-review.png)和[手机升级](evidence/t07-apps-phone-upgrade.png)。第四批待用户验收。仅验证声明式工作简报包与合成统计，未验真机、发布者签名、外部服务及 S19、S20。
+第四批基线 `3cba80f40dbcb59b7b469722777f801796b4cfe5`。本地构建、130 项 Python 测试与 7 套 Chrome 159.0.8154.59 仿真脚本通过。新增 [6 组应用注册测试](../tests/test_apps.py)与[双端安装脚本](../demo-v2/check-apps.mjs)，复跑磁贴、项目、联调、路由、恢复及专家脚本。见[操作与回退](t07.md#apps)、[实测摘要](evidence/t07-apps.json)、[桌面预览](evidence/t07-apps-desktop-review.png)和[手机升级](evidence/t07-apps-phone-upgrade.png)。第四批已获用户验收。仅验证声明式工作简报包与合成统计，未验真机、发布者签名、外部服务及 S19、S20。
 
-第五批基线 `5d6b81e829f7de7972b2e055554fe7e594e94846`。本地构建、136 项 Python 测试及 8 套 Chrome 159.0.8154.59 仿真脚本通过。新增[6 组后端测试](../tests/test_office.py)和[邮件、日程双端脚本](../demo-v2/check-office.mjs)，复跑侧载、布局、项目、联调、路由、恢复和专家脚本。独立临时库从空状态选文件安装，桌面 1360 × 860，手机 390 × 844 和 320 × 740。见[验收与回退](t07.md#office)、[实测摘要](evidence/t07-office.json)、[回复草稿](evidence/t07-office-draft.png)和[冲突预览](evidence/t07-office-conflict.png)。第五批待用户验收。仅覆盖本机合成数据，未接真实邮箱、日历或外部服务，未验真机。
+第五批基线 `5d6b81e829f7de7972b2e055554fe7e594e94846`。本地构建、136 项 Python 测试及 8 套 Chrome 159.0.8154.59 仿真脚本通过。新增[6 组后端测试](../tests/test_office.py)和[邮件、日程双端脚本](../demo-v2/check-office.mjs)，复跑侧载、布局、项目、联调、路由、恢复和专家脚本。独立临时库从空状态选文件安装，桌面 1360 × 860，手机 390 × 844 和 320 × 740。见[验收与回退](t07.md#office)、[实测摘要](evidence/t07-office.json)、[回复草稿](evidence/t07-office-draft.png)和[冲突预览](evidence/t07-office-conflict.png)。第五批已获用户验收。仅覆盖本机合成数据，未接真实邮箱、日历或外部服务，未验真机。
 
-第六批基线 `a853bd07a858fe0b02de952d5aac89963092637c`。本机两套构建、140 项 Python 测试与 10 套 Chrome 仿真通过。新增 [4 组后端测试](../tests/test_collab.py)与[双端协作及页面 Agent 脚本](../demo-v2/check-collab.mjs)。Chrome 159.0.8154.59 双视口实测见[执行摘要](evidence/t07-collab.json)与[验收步骤](t07.md#collab)。仅本机合成身份与执行记录，未接真实登录、原生客户端、模型和网络服务。待用户验收。
+第六批基线 `a853bd07a858fe0b02de952d5aac89963092637c`。本机两套构建、140 项 Python 测试与 10 套 Chrome 仿真通过。新增 [4 组后端测试](../tests/test_collab.py)与[双端协作及页面 Agent 脚本](../demo-v2/check-collab.mjs)。Chrome 159.0.8154.59 双视口实测见[执行摘要](evidence/t07-collab.json)与[验收步骤](t07.md#collab)。仅本机合成身份与执行记录，未接真实登录、原生客户端、模型和网络服务。已获用户验收。
 
 ### P4 仿真证据
 

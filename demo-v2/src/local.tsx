@@ -477,7 +477,9 @@ function Owner() {
     select('')
   }, [data?.chat])
   const [page, go] = useState<Page>(
-    ['#projects', '#work', '#tasks', '#shares'].includes(location.hash)
+    ['#projects', '#work', '#tasks', '#shares', '#files'].includes(
+      location.hash,
+    )
       ? 'work'
       : location.hash === '#experts'
         ? 'experts'
@@ -631,7 +633,16 @@ function Owner() {
             桌面
           </a>
         </div>
-        <PageAgent scope={data?.chat || 'connecting'} />
+        <PageAgent
+          scope={
+            data
+              ? [
+                  data.chat,
+                  ...(data.fileSpaces || []).map((s) => s.revision),
+                ].join('.')
+              : 'connecting'
+          }
+        />
         <small>仅本机 · 合成模型与设备</small>
       </div>
       {(!online || error || pending.length > 0) && (

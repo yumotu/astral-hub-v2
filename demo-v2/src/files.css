@@ -1,0 +1,260 @@
+.file-panel {
+  background: var(--bg-paper);
+  container-type: inline-size;
+}
+.file-frame {
+  max-width: 1160px;
+  margin: auto;
+}
+.file-head,
+.file-scope,
+.file-actions,
+.file-row,
+.file-stamp,
+.file-panel .file-notice,
+.file-panel .between {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.file-head,
+.file-stamp {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.file-head select {
+  max-width: 100%;
+  font-size: 13px;
+  border-radius: 12px;
+}
+.file-scope {
+  font-size: 13px;
+  padding: 4px 0 12px;
+  color: var(--ink-muted);
+}
+.file-scope button {
+  margin-left: auto;
+  flex-shrink: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.file-grid {
+  display: grid;
+  grid-template-columns: minmax(255px, 30%) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.file-grid .sheet {
+  padding: 16px;
+}
+.file-panel .between {
+  flex-wrap: wrap;
+}
+.file-frame .file-row {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  margin: 3px 0;
+  border: none;
+  border-radius: 10px;
+  padding: 9px 8px;
+}
+.file-row span {
+  min-width: 0;
+  flex: 1;
+}
+.file-row span small,
+.file-main small {
+  display: block;
+}
+.file-row > small {
+  max-width: 44%;
+  font-size: 11px;
+}
+.file-row[aria-pressed='true'] small {
+  color: #e3e2db;
+}
+.file-history {
+  max-height: 32vh;
+  overflow: auto;
+}
+.file-main {
+  min-width: 0;
+  outline: none;
+}
+.file-main h3 {
+  margin: 4px 0;
+}
+.file-panel p {
+  margin: 10px 0;
+  line-height: 1.65;
+}
+.file-text,
+.file-editor textarea,
+.file-diff {
+  background: #f8f8f6;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  margin: 14px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.85;
+  font:
+    13px/1.85 ui-monospace,
+    monospace;
+}
+.file-text,
+.file-editor textarea {
+  display: block;
+  padding: 16px;
+  min-height: 200px;
+  max-height: 45vh;
+  overflow: auto;
+}
+.file-editor textarea,
+.file-editor input {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid #cccac3;
+  background: white;
+  margin: 7px 0;
+}
+.file-editor input {
+  padding: 10px;
+}
+.file-editor label {
+  display: block;
+  margin-top: 14px;
+}
+.file-stamp {
+  margin: 18px 0 6px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.file-stamp span {
+  font-weight: 600;
+  color: #35614d;
+}
+.file-diff {
+  overflow: auto;
+  max-height: 40vh;
+  padding: 6px 0;
+  tab-size: 4;
+  background: #fafaf9;
+}
+.file-diff > div {
+  display: grid;
+  grid-template-columns: 3em 3em 2em minmax(0, 1fr);
+  padding-right: 8px;
+}
+.file-diff span,
+.file-diff b {
+  text-align: center;
+  opacity: 0.65;
+  user-select: none;
+}
+.file-diff em {
+  font-size: 11px;
+  color: #765332;
+}
+.file-diff [data-line='+'] {
+  background: #e3f4e9;
+  color: #17583c;
+}
+.file-diff [data-line='-'] {
+  background: #fee9e5;
+  color: #8b372a;
+}
+.file-diff p {
+  padding: 0 16px;
+}
+.file-notice,
+.file-success {
+  padding: 10px 14px;
+  background: #f9efdc;
+  color: #734b16;
+  border-radius: 12px;
+  font-size: 13px;
+  margin: 10px 0;
+}
+.file-success {
+  background: #e5f3e8;
+  color: #165433;
+}
+.file-actions {
+  margin: 10px 0;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.file-actions button {
+  margin: 0;
+}
+.file-empty {
+  padding: 32px 16px;
+  color: var(--ink-muted);
+}
+.file-empty > svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 12px;
+}
+.file-review [data-phase] {
+  font-size: 12px;
+  color: #66502e;
+  background: #f6efdf;
+  border-radius: 12px;
+  padding: 4px 9px;
+}
+.file-review [data-phase='done'] {
+  background: #e4f0e9;
+  color: #155434;
+}
+.file-review [data-phase='conflict'] {
+  background: #feebe6;
+  color: #853622;
+}
+.file-panel button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+@container (max-width:680px) {
+  .file-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .file-head select {
+    width: 100%;
+  }
+  .file-scope {
+    font-size: 12px;
+    margin-top: 6px;
+  }
+  .file-diff > div {
+    grid-template-columns: 2.1em 2.1em 1.5em minmax(0, 1fr);
+  }
+  .file-history {
+    max-height: 145px;
+  }
+  .file-main h3 {
+    font-size: 14px;
+  }
+  .file-grid .sheet {
+    margin-bottom: 10px;
+    padding: 12px;
+  }
+  .file-actions button {
+    padding: 7px 9px;
+  }
+}
+@container (max-width:440px) {
+  .local .worktabs.with-files {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding-inline: 4px;
+  }
+  .local .worktabs.with-files button {
+    padding-inline: 1px;
+    font-size: 11px;
+  }
+}

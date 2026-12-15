@@ -1,0 +1,79 @@
+{
+  "browser": "159.0.8154.59",
+  "viewports": [
+    "1360x860",
+    "390x844",
+    "320x740"
+  ],
+  "agentActions": [
+    "activate",
+    "set",
+    "activate"
+  ],
+  "firstReview": {
+    "added": 2,
+    "removed": 1,
+    "unapproved": 409,
+    "wrongDevice": 403,
+    "unsupportedService": 400,
+    "actualWrites": 1,
+    "replyLost": true,
+    "duplicateSameReceipt": true,
+    "unchangedAfterReplayAndRestart": true
+  },
+  "conflictingWrite": 409,
+  "revoked": 403,
+  "oldGrantAfterRestore": 409,
+  "otherDeviceUnchanged": true,
+  "macNotes": [
+    [
+      "modify",
+      "cancelled",
+      0
+    ],
+    [
+      "modify",
+      "done",
+      1
+    ],
+    [
+      "modify",
+      "conflict",
+      0
+    ],
+    [
+      "modify",
+      "rejected",
+      0
+    ],
+    [
+      "modify",
+      "done",
+      1
+    ]
+  ],
+  "emptyWorkspace": [
+    [
+      "create",
+      "done",
+      1
+    ],
+    [
+      "remove",
+      "done",
+      1
+    ],
+    [
+      "create",
+      "done",
+      1
+    ],
+    [
+      "create",
+      "cancelled",
+      0
+    ]
+  ],
+  "externalRequests": 0,
+  "pageErrors": 0
+}

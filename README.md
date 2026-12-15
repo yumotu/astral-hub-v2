@@ -2,33 +2,39 @@
 
 一个长期陪伴用户工作的个人助手，可以协调专家、计算设备和已有 Agent。首先服务个人，也支持小范围邀请和独立部署。
 
-**P4 统一工作台进行中 · 2026-12-15。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03](docs/t03.md) 通过技术复核，[T04 记忆与单专家运行](docs/t04.md)已接入本地仿真。用户已验收 P2 本地仿真。P3 已完成 [T05 原生会话探针](docs/t05.md)和 [T06 配对与双端仿真](docs/t06.md)。用户限定本机隔离仿真，真机和 Linux 中转保留待验，已授权启动 P4。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
+**P5 受控工作环境进行中 · 2026-12-15。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03](docs/t03.md) 通过技术复核，[T04 记忆与单专家运行](docs/t04.md)已接入本地仿真。用户已验收 P2 本地仿真。P3 已完成 [T05 原生会话探针](docs/t05.md)和 [T06 配对与双端仿真](docs/t06.md)。用户限定本机隔离仿真，真机和 Linux 中转保留待验，P4 本地仿真已通过用户验收，已授权进入 P5。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
 
-**P4 第六批待验收** 打开[桌面项目协作](http://127.0.0.1:8774/?view=desktop&layout=office#projects)、[手机任务快切](http://127.0.0.1:8774/?view=mobile&layout=office#tasks)或[带应用的工作台](http://127.0.0.1:8774/?view=desktop&layout=office#work)。页面顶部「Agent」可授权当前窗口、预览操作并手动确认。参见[验收、调用示例与回退](docs/t07.md#collab)。仅本机合成身份和执行记录，无真实服务。
+**P5 首批待验收** 见 [T08 文件操作与审批](docs/t08.md)。用[桌面文件页](http://127.0.0.1:8775/?view=desktop#files)预览修改，再从[手机文件页](http://127.0.0.1:8775/?view=mobile#files)打开同一审批。批准后仍需确认执行。本机专用目录内的合成文本会真实变化，不连接外部设备或服务。
+
+```sh
+npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8775 --data-dir .local/p5-files --file-lab
+```
+
+**P4 第六批已验收** 打开[桌面项目协作](http://127.0.0.1:8774/?view=desktop&layout=office#projects)、[手机任务快切](http://127.0.0.1:8774/?view=mobile&layout=office#tasks)或[带应用的工作台](http://127.0.0.1:8774/?view=desktop&layout=office#work)。页面顶部「Agent」可授权当前窗口、预览操作并手动确认。参见[验收、调用示例与回退](docs/t07.md#collab)。仅本机合成身份和执行记录，无真实服务。
 
 ```sh
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8774 --data-dir .local/p4-collab
 ```
 
-**P4 第五批待验收** 见 [T07 邮件管理和日程管理](docs/t07.md#office)。在[桌面工作台](http://127.0.0.1:8771/?view=desktop&layout=office#work)与[手机工作台](http://127.0.0.1:8771/?view=mobile&layout=office#work)体验两个已分别侧载并授权的本机合成应用。没有邮件发送、外部同步或真实账号。已有演示库可直接复用，从空库安装或建立样例库见验收说明。
+**P4 第五批已验收** 见 [T07 邮件管理和日程管理](docs/t07.md#office)。在[桌面工作台](http://127.0.0.1:8771/?view=desktop&layout=office#work)与[手机工作台](http://127.0.0.1:8771/?view=mobile&layout=office#work)体验两个已分别侧载并授权的本机合成应用。没有邮件发送、外部同步或真实账号。已有演示库可直接复用，从空库安装或建立样例库见验收说明。
 
 ```sh
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8771 --data-dir .local/p4-office
 ```
 
-**P4 第四批待验收** 见 [T07 本地应用侧载与模块注册](docs/t07.md#apps)。打开[桌面工作台](http://127.0.0.1:8770/?view=desktop#work)和[手机工作台](http://127.0.0.1:8770/?view=mobile#work)，在「添加模块」里点「样例 v1」预览工作简报，也可从本地选择 [v1 应用包](fixtures/apps/brief-v1.json)。安装、授权和保存布局分别确认。仅使用本机合成数据。
+**P4 第四批已验收** 见 [T07 本地应用侧载与模块注册](docs/t07.md#apps)。打开[桌面工作台](http://127.0.0.1:8770/?view=desktop#work)和[手机工作台](http://127.0.0.1:8770/?view=mobile#work)，在「添加模块」里点「样例 v1」预览工作简报，也可从本地选择 [v1 应用包](fixtures/apps/brief-v1.json)。安装、授权和保存布局分别确认。仅使用本机合成数据。
 
 ```sh
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8770 --data-dir .local/p4-apps
 ```
 
-**P4 第三批待验收** 见 [T07 磁贴工作台与自定义布局](docs/t07.md#tiles)。打开[桌面工作台](http://127.0.0.1:8769/?view=desktop#work)和[手机工作台](http://127.0.0.1:8769/?view=mobile#work)，试用「编辑布局」和「添加模块」。两端共享合成任务，各自保存布局。
+**P4 第三批已验收** 见 [T07 磁贴工作台与自定义布局](docs/t07.md#tiles)。打开[桌面工作台](http://127.0.0.1:8769/?view=desktop#work)和[手机工作台](http://127.0.0.1:8769/?view=mobile#work)，试用「编辑布局」和「添加模块」。两端共享合成任务，各自保存布局。
 
 ```sh
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8769 --data-dir .local/p4-tiles
 ```
 
-**P4 第二批待验收** 见 [T07 任务、成果与资源](docs/t07.md)。从[手机 PA](http://127.0.0.1:8768/?view=mobile)确认委派，打开[桌面工作台](http://127.0.0.1:8768/?view=desktop)核对来源、实际路径和用量。操作仅写入本机合成目录。
+**P4 第二批已验收** 见 [T07 任务、成果与资源](docs/t07.md)。从[手机 PA](http://127.0.0.1:8768/?view=mobile)确认委派，打开[桌面工作台](http://127.0.0.1:8768/?view=desktop)核对来源、实际路径和用量。操作仅写入本机合成目录。
 
 ```sh
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8768 --data-dir .local/p4-routing

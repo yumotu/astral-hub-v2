@@ -6,7 +6,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from threading import RLock
 
-from . import apps, collab, routing, workbench
+from . import apps, collab, file_lab, routing, workbench
 from .delegation import Intent, IntentConflict
 from .experts import ACTIONS, PROJECTS, Experts, preferred_source
 from .store import Principal, Store
@@ -16,7 +16,7 @@ OWNER = Principal("local", "user-a")
 RECIPIENT = Principal("local", "user-b")
 WRITE = ("d1", "写入一次", "合成设备的摘要副本")
 FIELDS = {
-    **ACTIONS, **workbench.ACTIONS, **apps.ACTIONS, **collab.ACTIONS,
+    **ACTIONS, **workbench.ACTIONS, **apps.ACTIONS, **collab.ACTIONS, **file_lab.ACTIONS,
     "route_scene": "scene revision",
     "message": "text", "delegate": "text mode", "preview": "task",
     "approve": "task request expires", "reject": "task request", "cancel": "task",
@@ -25,12 +25,13 @@ FIELDS = {
 
 
 class Local:
-    def __init__(self, directory: Path, *, available=True, clock=time.time):
+    def __init__(self, directory: Path, *, available=True, clock=time.time, file_lab_enabled=False):
         self.available = available
         self.lock = RLock()
         self.store = Store(directory / "local.sqlite", clock=clock)
         self.store.initialize()
         self.chat = self.store.provision(OWNER)
+        self.files = file_lab.FileLab(self.store, self.chat.chat_id) if file_lab_enabled else None
         self.store.provision(RECIPIENT)
         for name in PROJECTS:
             self.store.provision_project(OWNER, name)
@@ -123,7 +124,10 @@ class Local:
         if action not in FIELDS or set(data) != fields:
             raise ValueError
         for k, v in data.items():
-            if k in ("expires", "revision", "rights", "budget", "start", "minutes", "version"):
+            if action == "file_preview" and k in ("name", "text"):
+                if not isinstance(v, str) or len(v) > 4000:
+                    raise ValueError
+            elif k in ("expires", "revision", "rights", "budget", "start", "minutes", "version"):
                 if type(v) is not int or not 0 <= v < 2**63:
                     raise ValueError
             elif not isinstance(v, str) or not v.strip() or len(v) > 4000:
@@ -132,6 +136,10 @@ class Local:
                 raise ValueError
         op, task = data["op"], data.get("task")
         with self.lock:
+            if action in file_lab.ACTIONS:
+                if not self.files:
+                    raise PermissionError
+                return self.files.change(data, self.available)
             if action in collab.ACTIONS:
                 with self.store._transaction(write=True) as db:
                     return collab.change(db, self.chat.chat_id, self._work_tasks(db), data)
@@ -276,7 +284,8 @@ class Local:
                                  messages, self.available, key)
 
     def state(self):
-        with self.lock, self.store._transaction() as db:
+        # The file lab persists observed expirations/conflicts before reporting counts.
+        with self.lock, self.store._transaction(write=bool(self.files)) as db:
             scope = (OWNER.instance, OWNER.account)
             receipts = [dict(op=o, action=a, target=k, outcome=r) for o, a, k, r in db.execute(
                 """SELECT operation_id,action,target,outcome FROM controls
@@ -292,6 +301,7 @@ class Local:
             tasks = self._work_tasks(db, messages)
             board = workbench.snapshot(db, self.chat.chat_id)
             return dict(messages=messages, tasks=tasks, shares=shares,
+                        fileSpaces=self.files.catalog(db) if self.files else None,
                         collaboration=collab.catalog(db, self.chat.chat_id, tasks, self.available),
                         taskIndex=workbench.task_index(tasks),
                         boardReceipts=dict(db.execute(

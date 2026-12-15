@@ -60,13 +60,18 @@ class Handler(BaseHTTPRequestHandler):
             if guest:
                 if action not in collab.GUEST or cmd.get("invite") != guest[1]:
                     raise PermissionError
-            elif action in collab.GUEST or (action.startswith(("app_", "member_", "native_")) and not chat):
+            elif action in collab.GUEST or (action.startswith(("app_", "member_", "native_", "file_")) and not chat):
                 raise PermissionError
             return self.respond(app.command(cmd))
         if guest:
             return self.respond(app.member(guest[1]))
         if re.fullmatch("/api/native/[a-zA-Z0-9_-]{1,64}", path):
             return self.respond(app.lookup(path.split("/")[-1]))
+        space = re.fullmatch("/api/files/([a-zA-Z0-9_-]+)/([a-z_]+)", path)
+        if space:
+            if not app.files or space[1] != app.chat.chat_id:
+                raise PermissionError
+            return self.respond(app.files.view(space[2]))
         if path == "/api/state":
             return self.respond(app.state())
         if re.fullmatch("/api/inbox/[a-f0-9]{32}", path):
@@ -101,8 +106,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    def __init__(self, directory, port, *, available=True):
-        self.app = Local(directory, available=available)
+    def __init__(self, directory, port, *, available=True, file_lab_enabled=False):
+        self.app = Local(directory, available=available, file_lab_enabled=file_lab_enabled)
         self.next_tick = 0
         super().__init__(("127.0.0.1", port), Handler)
 
@@ -120,10 +125,12 @@ def main():
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--pause-executor", action="store_true", help="保留原任务，模拟执行器不可用")
+    parser.add_argument("--file-lab", action="store_true", help="启用隔离的合成文件工作区")
     args = parser.parse_args()
     if not (DIST / "local.html").is_file():
         parser.error("请先运行 npm --prefix demo-v2 run build:local")
-    with Server(args.data_dir, args.port, available=not args.pause_executor) as server:
+    with Server(args.data_dir, args.port, available=not args.pause_executor,
+                file_lab_enabled=args.file_lab) as server:
         print("本地合成仿真 http://127.0.0.1:%d/" % server.server_port, flush=True)
         try:
             server.serve_forever(0.2)

@@ -11,6 +11,7 @@ type Props = {
   mobile: boolean
   online: boolean
   manage: (cmd: Command) => Promise<string | undefined>
+  openFiles?: (space: string) => void
   openTask: (key: string) => void
 }
 
@@ -21,6 +22,7 @@ export function ProjectBoard({
   online,
   manage,
   openTask,
+  openFiles,
 }: Props) {
   const slot = new URLSearchParams(location.search).has('window')
     ? layoutKey(data.chat, mobile) + '.board'
@@ -178,6 +180,16 @@ export function ProjectBoard({
                     <small>
                       {f.device} / {f.workspace} · {f.repo} / {f.branch}
                     </small>
+                    {openFiles && (
+                      <button
+                        disabled={busy || !!preview}
+                        onClick={() =>
+                          openFiles(f.device.toLowerCase() + '_' + f.workspace)
+                        }
+                      >
+                        查看文件
+                      </button>
+                    )}
                   </div>
                 ))
               )}

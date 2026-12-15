@@ -73,7 +73,9 @@ function content(root: HTMLElement) {
 }
 function fields(el: HTMLElement): Tool | null {
   if (
-    el.closest('[inert],[hidden],[data-agent],[aria-hidden=true]') ||
+    el.closest(
+      '[inert],[hidden],[data-agent],[data-human-only],[aria-hidden=true]',
+    ) ||
     el.matches(
       ':disabled,[aria-disabled=true],[readonly],.tile-handle,.tile-size,[type=file],[type=password],[type=hidden]',
     ) ||

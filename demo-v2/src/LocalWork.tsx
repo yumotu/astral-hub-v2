@@ -1,3 +1,4 @@
+import { FilePanel } from './FilePanel'
 import { TaskTabs, restoreTask } from './TaskTabs'
 import { Trace } from './Collaboration'
 import { TileBoard } from './TileBoard'
@@ -362,14 +363,28 @@ export function Work({
   scope?: Scope
 }) {
   const catalog = manage && ctx.data.tileCatalog
+  const spaces = manage && ctx.data.fileSpaces
+  const [files, showFiles] = useState(!!spaces && location.hash === '#files')
+  const [folder, setFolder] = useState('')
+  function openFiles(key = '') {
+    setFolder(key)
+    showFiles(true)
+    display(false)
+    home(false)
+    filter(false)
+  }
   const [board, display] = useState(!!manage && location.hash === '#projects')
   const [overview, home] = useState(
-    !!catalog && !board && !['#tasks', '#shares'].includes(location.hash),
+    !!catalog &&
+      !files &&
+      !board &&
+      !['#tasks', '#shares'].includes(location.hash),
   )
   const [project, launch] = useState('')
   const [jump, point] = useState<'usage' | 'detail'>()
   const container = useRef<HTMLDivElement>(null)
   const openTile: OpenTile = (target, key = '') => {
+    showFiles(false)
     home(false)
     display(target === 'projects')
     launch(target === 'projects' ? key : '')
@@ -401,7 +416,7 @@ export function Work({
   }, [jump])
   const [sharing, filter] = useState(!!manage && location.hash === '#shares')
   const [restored] = useState(() =>
-    manage && ctx.data.collaboration && !overview && !board
+    manage && ctx.data.collaboration && !files && !overview && !board
       ? restoreTask(ctx.data, !!mobile)
       : '',
   )
@@ -419,20 +434,22 @@ export function Work({
   }, [])
   useLayoutEffect(() => {
     if (!manage || !ctx.data.collaboration) return
-    const hash = overview
-      ? '#work'
-      : board
-        ? '#projects'
-        : sharing
-          ? '#shares'
-          : '#tasks'
+    const hash = files
+      ? '#files'
+      : overview
+        ? '#work'
+        : board
+          ? '#projects'
+          : sharing
+            ? '#shares'
+            : '#tasks'
     const url = new URL(location.href)
     if (url.searchParams.has('task') && !url.searchParams.has('window'))
       url.searchParams.delete('task')
     if (url.searchParams.has('window')) url.searchParams.set('restore', '1')
     url.hash = hash
     if (url.href !== location.href) history.replaceState(null, '', url)
-  }, [board, overview, sharing, !!manage, !!ctx.data.collaboration])
+  }, [board, overview, sharing, files, !!manage, !!ctx.data.collaboration])
   const [filters, setFilters] = useState(emptyFilters)
   const index = taskIndex(
     ctx.data,
@@ -453,11 +470,18 @@ export function Work({
   return (
     <div ref={container} className="column">
       {!notifications && (
-        <div className={'worktabs' + (catalog ? ' with-tiles' : '')}>
+        <div
+          className={
+            'worktabs' +
+            (catalog ? ' with-tiles' : '') +
+            (spaces ? ' with-files' : '')
+          }
+        >
           {catalog && (
             <button
               aria-pressed={overview}
               onClick={() => {
+                showFiles(false)
                 home(true)
                 display(false)
                 launch('')
@@ -472,6 +496,7 @@ export function Work({
               aria-pressed={board}
               onClick={() => {
                 home(false)
+                showFiles(false)
                 display(true)
               }}
             >
@@ -479,8 +504,9 @@ export function Work({
             </button>
           )}
           <button
-            aria-pressed={!overview && !board && !sharing}
+            aria-pressed={!files && !overview && !board && !sharing}
             onClick={() => {
+              showFiles(false)
               filter(false)
               home(false)
               display(false)
@@ -491,8 +517,9 @@ export function Work({
             任务与成果
           </button>
           <button
-            aria-pressed={!overview && !board && sharing}
+            aria-pressed={!files && !overview && !board && sharing}
             onClick={() => {
+              showFiles(false)
               filter(true)
               home(false)
               display(false)
@@ -502,24 +529,44 @@ export function Work({
             <Share2 />
             分享与撤销
           </button>
+          {spaces && (
+            <button
+              aria-pressed={files}
+              aria-label="文件"
+              onClick={() => openFiles()}
+            >
+              <FileText />
+              文件
+              {spaces.some((s) => s.active > 0) &&
+                ' · ' + spaces.reduce((n, s) => n + s.active, 0)}
+            </button>
+          )}
         </div>
       )}
-      {manage && ctx.data.collaboration && !overview && !board && !sharing && (
-        <TaskTabs
-          data={ctx.data}
-          mobile={!!mobile}
-          current={t?.task_id || ''}
-          activate={(key) => {
-            setFilters(emptyFilters)
-            select(key)
-            point('detail')
-          }}
-        />
-      )}
-      {overview ? null : board && manage ? (
+      {manage &&
+        ctx.data.collaboration &&
+        !files &&
+        !overview &&
+        !board &&
+        !sharing && (
+          <TaskTabs
+            data={ctx.data}
+            mobile={!!mobile}
+            current={t?.task_id || ''}
+            activate={(key) => {
+              setFilters(emptyFilters)
+              select(key)
+              point('detail')
+            }}
+          />
+        )}
+      {files && spaces ? (
+        <FilePanel data={ctx.data} initial={folder} online={ctx.online} />
+      ) : overview ? null : board && manage ? (
         <ProjectBoard
           key={ctx.data.chat}
           initialProject={project}
+          openFiles={spaces ? openFiles : undefined}
           data={ctx.data}
           mobile={!!mobile}
           online={ctx.online}
