@@ -244,3 +244,61 @@ class RelayTest(TestCase):
         self.db.tick("mac")
         self.assertEqual(self.db.action("mac", PHONE, body), "done")
         self.assertEqual(len(self.view()["messages"]), 2)
+
+    def test_unknown_recovery_via_reconcile_and_host_audit_unblocks_device(self):
+        b = self.pair()
+        self.send("send", **b, text="may apply")
+        self.now += 2
+        self.db.claim("mac")
+        with self.assertRaises(ConnectionError):
+            self.db.execute("mac", "one", lambda _: (_ for _ in ()).throw(ConnectionError()))
+        # Device is blocked while unknown
+        with self.assertRaises(ValueError):
+            self.send("send", actor=HOST, **{**b, "op": "two"}, text="blocked")
+        # Native reconcile reports T05 kill-written signature: command applied, turn interrupted
+        self.db.tick("mac", reconcile=lambda j: {"status": "applied_interrupted", "reply": "partial"})
+        v = self.view()
+        self.assertEqual(v["jobs"][0]["state"], "applied_interrupted")
+        self.assertIsNone(v["current"])
+        self.assertEqual(len(v["messages"]), 2)
+        # Original op can never be executed again, while a new op succeeds
+        with self.assertRaises(ValueError):
+            self.db.execute("mac", "one")
+        self.send("send", actor=HOST, **{**b, "op": "two", "after": "one"}, text="next")
+        self.now += 2
+        self.db.tick("mac")
+        self.assertEqual(len(self.view()["messages"]), 3)
+
+    def test_host_resolve_unknown_unblocks_without_replaying(self):
+        b = self.pair()
+        self.send("send", **b, text="lost")
+        self.now += 2
+        self.db.claim("mac")
+        with self.assertRaises(ConnectionError):
+            self.db.execute("mac", "one", lambda _: (_ for _ in ()).throw(ConnectionError()))
+        with self.assertRaises(ValueError):
+            self.send("resolve_unknown", **b, outcome="audited_absent")
+        self.send("resolve_unknown", actor=HOST, **b, outcome="audited_absent")
+        self.assertEqual(self.view()["jobs"][0]["state"], "audited_absent")
+        self.assertIsNone(self.view()["current"])
+        self.send("send", **{**b, "op": "two"}, text="fresh after audit")
+        self.now += 2
+        self.db.tick("mac")
+        self.assertEqual(len(self.view()["messages"]), 2)
+
+    def test_stale_grant_link_fenced_and_query_checks_owner(self):
+        b1 = self.pair()
+        self.send("send", **b1, text="first")
+        self.now += 2
+        self.db.claim("mac")
+        self.db.execute("mac", "one")
+        self.send("revoke", actor=HOST, **b1)
+        b2 = self.pair()
+        # A stale phone tab sending old grant id must not receive the new grant or messages
+        stale = self.view(link=b1["grant"])
+        self.assertFalse(stale["available"])
+        self.assertIsNone(stale["grant"])
+        self.assertNotIn("messages", stale)
+        # New grant cannot query an old grant's operation
+        with self.assertRaises(ValueError):
+            self.send("query", **{**b2, "op": "one"})

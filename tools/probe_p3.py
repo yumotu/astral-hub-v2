@@ -82,8 +82,10 @@ def run():
                 page = reader.call(
                     "thread/turns/list", threadId=main, itemsView="full", sortDirection="desc", limit=1
                 )
-                user, answer = page["data"][0]["items"]
-                require(user["clientId"] == op, "Incorrect native receipt")
+                items = page["data"][0]["items"]
+                user = next((i for i in items if i.get("type") == "userMessage"), None)
+                answer = next((i for i in reversed(items) if i.get("type") == "agentMessage"), None)
+                require(user and answer and user.get("clientId") == op, "Incorrect native receipt")
                 return answer["text"]
 
         link.execute("mac", op, deliver)

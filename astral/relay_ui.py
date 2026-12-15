@@ -58,7 +58,10 @@ def worker(root, device, stop):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     relay = Relay(root)
     while not stop.is_set():
-        relay.tick(device)
+        try:
+            relay.tick(device)
+        except Exception as exc:
+            print(f"[relay worker:{device}] {type(exc).__name__}: {exc}", flush=True)
         stop.wait(0.35)
 
 

@@ -88,6 +88,7 @@ function Workbench({ device }: { device: Device }) {
   const path = '/api/' + role + '/' + device
   const [view, setView] = useState<View>()
   const cursor = useRef<View>()
+  const highWater = useRef<{ seq: number; now: number }>({ seq: 0, now: 0 })
   const generation = useRef(0)
   const [lost, disconnect] = useState(false)
   const [busy, hold] = useState(false)
@@ -130,9 +131,8 @@ function Workbench({ device }: { device: Device }) {
       const next: View = await response.json()
       if (g !== generation.current || next.device !== device) return
       if (
-        previous &&
-        (next.seq < previous.seq ||
-          (next.seq === previous.seq && next.now < previous.now))
+        next.seq < highWater.current.seq ||
+        (next.seq === highWater.current.seq && next.now < highWater.current.now)
       )
         return
       if (next.mode === 'delta') {
@@ -147,6 +147,7 @@ function Workbench({ device }: { device: Device }) {
         }
         next.events = [...(previous.events || []), ...events].slice(-16)
       }
+      highWater.current = { seq: next.seq, now: next.now }
       cursor.current = next
       setView(next)
       disconnect(false)
@@ -251,7 +252,7 @@ function Workbench({ device }: { device: Device }) {
       })
       const result = await response.json()
       if (!response.ok) {
-        if (tracks && response.status === 409) remember('')
+        if (tracks && response.status >= 400 && response.status < 500) remember('')
         report(result.error || '操作未受理')
       } else {
         if (kind === 'locate') {

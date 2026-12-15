@@ -80,6 +80,8 @@ class Relay:
     def transaction(self):
         db = sqlite3.connect(self.path, timeout=5)
         try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA busy_timeout=5000")
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 yield db
@@ -125,19 +127,21 @@ class Relay:
         with self.transaction() as db:
             row = db.execute("SELECT body FROM links WHERE device=?", (device,)).fetchone()
             require(row)
-            s = json.loads(row[0])
+            raw = row[0]
+            s = json.loads(raw)
             now = self.clock()
             expire(s, now)
             yield s, now, db
-            db.execute(
-                "UPDATE links SET body=? WHERE device=?", (json.dumps(s, ensure_ascii=False), device)
-            )
+            updated = json.dumps(s, ensure_ascii=False)
+            if updated != raw:
+                db.execute("UPDATE links SET body=? WHERE device=?", (updated, device))
 
     def sync(self, device, actor, since=0, owner=OWNER, link=""):
         require(owner == OWNER and actor in (PHONE, HOST) and type(since) is int and since >= 0)
         with self.edit(device) as (s, now, _):
             grant = s["grant"]
-            visible = actor == HOST or bool(grant)
+            stale_link = actor == PHONE and bool(link) and (not grant or link != grant["id"])
+            visible = actor == HOST or (bool(grant) and not stale_link)
             view = {
                 k: s[k]
                 for k in (
@@ -153,6 +157,8 @@ class Relay:
                     "readonly",
                 )
             }
+            if stale_link:
+                view["grant"] = None
             view.update(online=online(s, now), now=now, available=visible)
             if not visible:
                 return view
@@ -266,9 +272,23 @@ class Relay:
             job = s["ops"].get(op)
             if kind == "query":
                 require(job)
+                if actor == PHONE:
+                    require((job["actor"], job["grant"]) == (actor, grant))
                 if job["state"] in ("dispatching", "unknown"):
                     self._resolve(s, db, job, now)
-                return
+                return job["state"]
+            if kind == "resolve_unknown":
+                require(actor == HOST and job and job["state"] == "unknown")
+                outcome = body.get("outcome")
+                require(outcome in ("audited_applied", "audited_absent"))
+                finish(
+                    s,
+                    job,
+                    outcome,
+                    now,
+                    "原端核对已执行，释放队列" if outcome == "audited_applied" else "原端核对未执行，释放队列",
+                )
+                return job["state"]
             require(can_write(s, actor, grant), "连接只读或已失效")
             if kind in ("send", "note"):
                 require(not any(c["op"] == op for c in s["copies"]))
@@ -356,19 +376,47 @@ class Relay:
             db.execute("INSERT INTO effects VALUES (?,?,?)", (device, op, json.dumps(receipt)))
 
     @staticmethod
-    def _resolve(s, db, job, now):
+    def _resolve(s, db, job, now, reconcile=None):
         row = db.execute(
             "SELECT receipt FROM effects WHERE device=? AND op=?", (s["device"], job["id"])
         ).fetchone()
-        if not row:
+        if row:
+            if job["kind"] == "note":
+                s["saved"].append(json.loads(row[0]))
+            else:
+                s["messages"].append(json.loads(row[0]))
+            finish(s, job, "done", now, "原设备已确认")
             return
-        if job["kind"] == "note":
-            s["saved"].append(json.loads(row[0]))
-        else:
-            s["messages"].append(json.loads(row[0]))
-        finish(s, job, "done", now, "原设备已确认")
+        if reconcile:
+            verdict = reconcile(job)
+            if isinstance(verdict, dict) and verdict.get("status") in (
+                "done",
+                "applied_interrupted",
+                "aborted",
+            ):
+                status = verdict["status"]
+                if status in ("done", "applied_interrupted") and verdict.get("reply") is not None:
+                    receipt = {
+                        "id": job["id"],
+                        "actor": job["actor"],
+                        "text": job["text"],
+                        "reply": verdict["reply"],
+                        "at": now,
+                    }
+                    if job["kind"] == "note":
+                        s["saved"].append(receipt)
+                    else:
+                        s["messages"].append(receipt)
+                detail = (
+                    "原设备已确认"
+                    if status == "done"
+                    else "原设备命令已执行但轮次中断，禁止重放"
+                    if status == "applied_interrupted"
+                    else "原设备核对未执行"
+                )
+                finish(s, job, status, now, detail)
 
-    def tick(self, device):
+    def tick(self, device, reconcile=None):
         op = self.claim(device)
         if op:
             self.execute(device, op)
@@ -377,7 +425,7 @@ class Relay:
             if not job or not online(s, now):
                 return
             if job["state"] == "unknown":
-                self._resolve(s, db, job, now)
+                self._resolve(s, db, job, now, reconcile=reconcile)
             elif job["state"] == "dispatching" and now - job["updated"] > HEARTBEAT:
                 # A dead worker never crossed the dispatch boundary. Fence its old claim.
                 finish(s, job, "expired", now, "领取后退出，未发往设备")
