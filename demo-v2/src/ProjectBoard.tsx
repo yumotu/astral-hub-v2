@@ -1,3 +1,4 @@
+import { WorkspaceRuntime } from './WorkspaceRuntime'
 import { WorkspaceGit } from './WorkspaceGit'
 import { layoutKey } from './TaskTabs'
 import { Members } from './Collaboration'
@@ -46,6 +47,21 @@ export function ProjectBoard({
     const saved = initialProject || localStorage.getItem(slot)
     return saved && Object.keys(scopes).includes(saved) ? saved : 'p1'
   })
+  const [runtime, setRuntime] = useState(
+    () => new URLSearchParams(location.search).get('runtime') || '',
+  )
+  const runtimeSpace =
+    data.workspaceRuntime &&
+    data.fileSpaces?.find((s) => s.id === runtime && s.project === scope)
+  function openRuntime(key: string) {
+    const url = new URL(location.href)
+    if (key) {
+      url.searchParams.set('runtime', key)
+      localStorage.setItem(slot, scope)
+    } else url.searchParams.delete('runtime')
+    history.replaceState(null, '', url)
+    setRuntime(key)
+  }
   const [repo, inspect] = useState('')
   const worktree =
     data.workspaceGit &&
@@ -135,6 +151,19 @@ export function ProjectBoard({
     )
   }
   const full = JSON.stringify(entries).length > 4000
+  if (runtimeSpace)
+    return (
+      <div className="scroll board" key={runtime}>
+        <small>工作台 / 项目与对话 / {scopes[scope]}</small>
+        <WorkspaceRuntime
+          key={runtime + '.' + runtimeSpace.revision}
+          space={runtimeSpace}
+          data={data}
+          online={online}
+          close={() => openRuntime('')}
+        />
+      </div>
+    )
   if (worktree)
     return (
       <div className="scroll board" key={repo}>
@@ -211,40 +240,67 @@ export function ProjectBoard({
                       s.branch === f.branch &&
                       s.folder === f.folder,
                   )
+                  const runtimeCount =
+                    binding && data.workspaceRuntime?.[binding.id]
                   return (
                     <div className="binding" key={f.device + ':' + f.workspace}>
                       <strong>{f.folder}</strong>
                       <small>
                         {f.device} / {f.workspace} · {f.repo} / {f.branch}
                       </small>
-                      {openFiles && binding && (
-                        <button
-                          disabled={busy || !!preview}
-                          onClick={() => openFiles(binding.id)}
-                        >
-                          查看文件
-                        </button>
-                      )}
-                      {data.workspaceGit && binding && (
-                        <button
-                          disabled={busy || !!preview}
-                          aria-label={
-                            'Git 变更 · ' + f.device + ' / ' + f.workspace
-                          }
-                          onClick={() => inspect(binding.id)}
-                        >
-                          <GitBranch />
-                          Git 变更
-                        </button>
-                      )}
-                      {openTerminal && binding && (
-                        <button
-                          disabled={busy || !!preview}
-                          onClick={() => openTerminal(binding.id)}
-                        >
-                          终端作业
-                        </button>
-                      )}
+                      {runtimeCount &&
+                        (runtimeCount.active > 0 ||
+                          runtimeCount.pending > 0) && (
+                          <small className="runtime-summary">
+                            运行中 {runtimeCount.active} · 待处理{' '}
+                            {runtimeCount.pending}
+                          </small>
+                        )}
+                      <div
+                        className={
+                          data.workspaceRuntime ? 'workspace-tools' : undefined
+                        }
+                      >
+                        {openFiles && binding && (
+                          <button
+                            disabled={busy || !!preview}
+                            onClick={() => openFiles(binding.id)}
+                          >
+                            查看文件
+                          </button>
+                        )}
+                        {data.workspaceGit && binding && (
+                          <button
+                            disabled={busy || !!preview}
+                            aria-label={
+                              'Git 变更 · ' + f.device + ' / ' + f.workspace
+                            }
+                            onClick={() => inspect(binding.id)}
+                          >
+                            <GitBranch />
+                            Git 变更
+                          </button>
+                        )}
+                        {data.workspaceRuntime && binding && (
+                          <button
+                            disabled={busy || !!preview}
+                            aria-label={
+                              '进程与服务 · ' + f.device + ' / ' + f.workspace
+                            }
+                            onClick={() => openRuntime(binding.id)}
+                          >
+                            进程与服务
+                          </button>
+                        )}
+                        {openTerminal && binding && (
+                          <button
+                            disabled={busy || !!preview}
+                            onClick={() => openTerminal(binding.id)}
+                          >
+                            终端作业
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )
                 })

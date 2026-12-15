@@ -68,13 +68,18 @@ class Handler(BaseHTTPRequestHandler):
             if guest:
                 if action not in collab.GUEST or cmd.get("invite") != guest[1]:
                     raise PermissionError
-            elif action in collab.GUEST or (action.startswith(("app_", "member_", "native_", "file_", "term_", "git_")) and not chat):
+            elif action in collab.GUEST or (action.startswith(("app_", "member_", "native_", "file_", "term_", "git_", "runtime_")) and not chat):
                 raise PermissionError
             return self.respond(app.command(cmd))
         if guest:
             return self.respond(app.member(guest[1]))
         if re.fullmatch("/api/native/[a-zA-Z0-9_-]{1,64}", path):
             return self.respond(app.lookup(path.split("/")[-1]))
+        runtime = re.fullmatch("/api/runtime/([a-zA-Z0-9_-]+)/([a-z_]+)", path)
+        if runtime:
+            if not app.runtime or runtime[1] != app.chat.chat_id:
+                raise PermissionError
+            return self.respond(app.runtime.view(runtime[2]))
         repo = re.fullmatch("/api/git/([a-zA-Z0-9_-]+)/([a-z_]+)", path)
         if repo:
             if not app.git or repo[1] != app.chat.chat_id:
@@ -130,14 +135,18 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    def __init__(self, directory, port, *, available=True, file_lab_enabled=False, terminal_lab_enabled=False, ssh=None, git_lab_enabled=False):
+    def __init__(self, directory, port, *, available=True, file_lab_enabled=False, terminal_lab_enabled=False, ssh=None,
+                 git_lab_enabled=False, runtime_lab_enabled=False):
         self.ssh = ssh
         self.app = Local(directory, available=available, file_lab_enabled=file_lab_enabled,
-                         terminal_lab_enabled=terminal_lab_enabled, git_lab_enabled=git_lab_enabled)
+                         terminal_lab_enabled=terminal_lab_enabled, git_lab_enabled=git_lab_enabled,
+                         runtime_lab_enabled=runtime_lab_enabled)
         self.next_tick = 0
         super().__init__(("127.0.0.1", port), Handler)
 
     def server_close(self):
+        if self.app.runtime:
+            self.app.runtime.close()
         if self.ssh:
             self.ssh.expire(all_sessions=True)
         super().server_close()
@@ -161,6 +170,7 @@ def main():
     parser.add_argument("--file-lab", action="store_true", help="启用隔离的合成文件工作区")
     parser.add_argument("--terminal-lab", action="store_true", help="启用合成文件与只读终端作业")
     parser.add_argument("--git-lab", action="store_true", help="在合成项目工作区启用独立 Git 仓库")
+    parser.add_argument("--runtime-lab", action="store_true", help="仅管理合成工作区的测试进程和服务")
     ssh = parser.add_mutually_exclusive_group()
     ssh.add_argument("--ssh-demo", action="store_true", help="仅限 macOS，启用临时回环 OpenSSH 主机")
     ssh.add_argument("--ssh-profiles", type=Path, help="已授权 SSH 主机清单，仅供本机使用")
@@ -183,7 +193,8 @@ def main():
                 print("本次 SSH 解锁码（不要分享）", terminal.pin, file=sys.stderr)
         server = stack.enter_context(Server(args.data_dir, args.port, available=not args.pause_executor,
                                             file_lab_enabled=args.file_lab, terminal_lab_enabled=args.terminal_lab,
-                                            ssh=terminal, git_lab_enabled=args.git_lab))
+                                            ssh=terminal, git_lab_enabled=args.git_lab,
+                                            runtime_lab_enabled=args.runtime_lab))
         print("本地合成仿真 http://127.0.0.1:%d/" % server.server_port, flush=True)
         signal.signal(signal.SIGTERM, signal.default_int_handler)
         try:

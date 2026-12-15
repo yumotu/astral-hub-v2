@@ -2,9 +2,15 @@
 
 一个长期陪伴用户工作的个人助手，可以协调专家、计算设备和已有 Agent。首先服务个人，也支持小范围邀请和独立部署。
 
-**P5 受控工作环境进行中 · 2026-12-15。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03](docs/t03.md) 通过技术复核，[T04 记忆与单专家运行](docs/t04.md)已接入本地仿真。用户已验收 P2 本地仿真。P3 已完成 [T05 原生会话探针](docs/t05.md)和 [T06 配对与双端仿真](docs/t06.md)。用户限定本机隔离仿真，真机和 Linux 中转保留待验，P4 本地仿真已通过用户验收，已授权进入 P5。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
+**P5 受控工作环境 · 本机仿真完成，待验收 · 2026-12-15。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03](docs/t03.md) 通过技术复核，[T04 记忆与单专家运行](docs/t04.md)已接入本地仿真。用户已验收 P2 本地仿真。P3 已完成 [T05 原生会话探针](docs/t05.md)和 [T06 配对与双端仿真](docs/t06.md)。用户限定本机隔离仿真，真机和 Linux 中转保留待验，P4 本地仿真已通过用户验收，已授权进入 P5。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
 
-**P5 第三批待验收** [SSH 终端和项目内 Git](docs/t08.md#ssh-git)。在[桌面](http://127.0.0.1:8777/?view=desktop#terminal)或[手机视图](http://127.0.0.1:8777/?view=mobile#terminal)连接临时 OpenSSH 主机，输入 `cat notes.txt`。在[阅读研究](http://127.0.0.1:8777/?view=desktop&project=p2#projects)的具体工作区里，点「Git 变更」预览和审批本地提交。SSH 主机目录和合成 Git 仓库相互独立。
+**P5 阶段验收** 在[桌面工作区](http://127.0.0.1:8779/?view=desktop&project=p2#projects)或[手机工作区](http://127.0.0.1:8779/?view=mobile&project=p2#projects)打开「进程与服务」，也可从同一工作区进入文件与 Git。「终端」使用本机回环 SSH。见 [T08 完整验收步骤](docs/t08.md#runtime)和[计划树](docs/roadmap.html#T08)。仅管理专用测试进程与内存服务。P6 未启动。
+
+```sh
+npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8779 --data-dir .local/p5-acceptance --ssh-demo --git-lab --runtime-lab
+```
+
+**P5 第三批 · 独立回归入口** [SSH 终端和项目内 Git](docs/t08.md#ssh-git)。在[桌面](http://127.0.0.1:8777/?view=desktop#terminal)或[手机视图](http://127.0.0.1:8777/?view=mobile#terminal)连接临时 OpenSSH 主机，输入 `cat notes.txt`。在[阅读研究](http://127.0.0.1:8777/?view=desktop&project=p2#projects)的具体工作区里，点「Git 变更」预览和审批本地提交。SSH 主机目录和合成 Git 仓库相互独立。
 
 ```sh
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8777 --data-dir .local/p5-ssh-git --ssh-demo --git-lab
@@ -18,7 +24,7 @@ npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8777 -
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8776 --data-dir .local/p5-terminal --terminal-lab
 ```
 
-**P5 首批待验收** 见 [T08 文件操作与审批](docs/t08.md)。用[桌面文件页](http://127.0.0.1:8775/?view=desktop#files)预览修改，再从[手机文件页](http://127.0.0.1:8775/?view=mobile#files)打开同一审批。批准后仍需确认执行。本机专用目录内的合成文本会真实变化，不连接外部设备或服务。
+**P5 首批 · 独立回归入口** 见 [T08 文件操作与审批](docs/t08.md)。用[桌面文件页](http://127.0.0.1:8775/?view=desktop#files)预览修改，再从[手机文件页](http://127.0.0.1:8775/?view=mobile#files)打开同一审批。批准后仍需确认执行。本机专用目录内的合成文本会真实变化，不连接外部设备或服务。
 
 ```sh
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8775 --data-dir .local/p5-files --file-lab

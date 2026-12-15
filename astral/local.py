@@ -6,7 +6,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from threading import RLock
 
-from . import apps, collab, file_lab, routing, terminal_lab, workbench, workspace_git
+from . import apps, collab, file_lab, routing, runtime_lab, terminal_lab, workbench, workspace_git
 from .delegation import Intent, IntentConflict
 from .experts import ACTIONS, PROJECTS, Experts, preferred_source
 from .store import Principal, Store
@@ -17,7 +17,7 @@ RECIPIENT = Principal("local", "user-b")
 WRITE = ("d1", "写入一次", "合成设备的摘要副本")
 FIELDS = {
     **ACTIONS, **workbench.ACTIONS, **apps.ACTIONS, **collab.ACTIONS, **file_lab.ACTIONS,
-    **terminal_lab.ACTIONS, **workspace_git.ACTIONS,
+    **terminal_lab.ACTIONS, **workspace_git.ACTIONS, **runtime_lab.ACTIONS,
     "route_scene": "scene revision",
     "message": "text", "delegate": "text mode", "preview": "task",
     "approve": "task request expires", "reject": "task request", "cancel": "task",
@@ -27,13 +27,15 @@ FIELDS = {
 
 class Local:
     def __init__(self, directory: Path, *, available=True, clock=time.time,
-                 file_lab_enabled=False, terminal_lab_enabled=False, git_lab_enabled=False):
+                 file_lab_enabled=False, terminal_lab_enabled=False, git_lab_enabled=False,
+                 runtime_lab_enabled=False):
         self.available = available
         self.lock = RLock()
         self.store = Store(directory / "local.sqlite", clock=clock)
         self.store.initialize()
         self.chat = self.store.provision(OWNER)
-        self.files = file_lab.FileLab(self.store, self.chat.chat_id) if (file_lab_enabled or terminal_lab_enabled or git_lab_enabled) else None
+        with_files = file_lab_enabled or terminal_lab_enabled or git_lab_enabled or runtime_lab_enabled
+        self.files = file_lab.FileLab(self.store, self.chat.chat_id) if with_files else None
         self.git = workspace_git.WorkspaceGit(self.files) if git_lab_enabled else None
         self.terminal = terminal_lab.TerminalLab(self.files) if terminal_lab_enabled else None
         self.store.provision(RECIPIENT)
@@ -53,6 +55,7 @@ class Local:
             apps.initialize(db)
             collab.initialize(db)
             routing.initialize(db)
+        self.runtime = runtime_lab.RuntimeLab(self.files, self.lock) if runtime_lab_enabled else None
 
     def _message(self, op, text, mode, project="p1", expert="e1", revision=0, thread="main",
                  rules=None):
@@ -140,6 +143,10 @@ class Local:
                 raise ValueError
         op, task = data["op"], data.get("task")
         with self.lock:
+            if action in runtime_lab.ACTIONS:
+                if not self.runtime:
+                    raise PermissionError
+                return self.runtime.change(data, self.available)
             if action in workspace_git.ACTIONS:
                 if not self.git:
                     raise PermissionError
@@ -204,6 +211,8 @@ class Local:
     def tick(self):
         # First claim starts only the read. The extra write has its own one-shot grant.
         with self.lock:
+            if self.runtime:
+                self.runtime.reap()
             with self.store._transaction() as db:
                 modes = {m["task"]: m["mode"] for m in self._messages(db)}
             self.experts.expire()
@@ -314,6 +323,7 @@ class Local:
             board = workbench.snapshot(db, self.chat.chat_id)
             return dict(messages=messages, tasks=tasks, shares=shares,
                         workspaceGit=bool(self.git),
+                        workspaceRuntime=self.runtime.catalog(db) if self.runtime else None,
                         terminal=self.terminal.catalog(db) if self.terminal else None,
                         fileSpaces=self.files.catalog(db) if self.files else None,
                         collaboration=collab.catalog(db, self.chat.chat_id, tasks, self.available),

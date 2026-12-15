@@ -1,4 +1,5 @@
 import json
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tempfile
@@ -169,3 +170,35 @@ class GitTests(unittest.TestCase):
         result = self.view()
         self.assertEqual(result["requests"][0]["state"], "unknown")
         self.assertEqual(result["head"], self.base)
+
+    def test_b08_two_work_trees_have_unchanged_indexes_and_drafts(self):
+        # Exercise two real Git work trees with separate private indexes. Both
+        # are disposable file-lab directories, never the developer checkout.
+        work = {"main": self.files, "review": self.app.files.root / "mac_review"}
+        def command(branch, *args):
+            index = self.path / (branch + ".index")
+            return subprocess.check_output(
+                ["git", "--git-dir", str(self.root), "--work-tree", str(work[branch]), *args],
+                cwd=work[branch], env=dict(git.ENV, GIT_INDEX_FILE=str(index)))
+
+        for branch in work:
+            command(branch, "read-tree", branch)
+        draft = work["review"] / "review.md"
+        draft.write_text("原有的暂存内容")
+        command("review", "add", "--", draft.name)
+        draft.write_text("尚未提交的新修改")
+        def snapshot(branch):
+            return (command(branch, "diff", "--no-ext-diff", "--binary"),
+                    command(branch, "ls-files", "--stage", "-z"),
+                    command(branch, "ls-files", "--others", "-z"),
+                    {p.name: p.read_bytes() for p in work[branch].iterdir() if p.is_file()})
+        before = {b: snapshot(b) for b in work}
+        self.assertTrue(all(v[0] for v in before.values()))
+        old = self.approve(SAMPLE)
+        self.app.command(self.approve("待办.txt"))
+        refs = git.git(self.root, "show-ref")
+        with self.assertRaises(IntentConflict):
+            self.app.command(old)
+        self.assertEqual(git.git(self.root, "show-ref"), refs)
+        self.assertEqual(before, {b: snapshot(b) for b in work})
+        self.assertEqual(self.view()["requests"][1]["state"], "conflict")

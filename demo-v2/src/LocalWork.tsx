@@ -370,6 +370,10 @@ export function Work({
 }) {
   const catalog = manage && ctx.data.tileCatalog
   const spaces = manage && ctx.data.fileSpaces
+  const runtimeCount = Object.values(ctx.data.workspaceRuntime || {}).reduce(
+    (total, r) => total + r.active + r.pending,
+    0,
+  )
   const legacy = manage && ctx.data.terminal
   const ssh = manage && ctx.data.ssh
   const terminal = ssh || legacy
@@ -401,7 +405,7 @@ export function Work({
       !['#tasks', '#shares'].includes(location.hash),
   )
   const [project, launch] = useState(() =>
-    ctx.data.workspaceGit &&
+    (ctx.data.workspaceGit || ctx.data.workspaceRuntime) &&
     new URLSearchParams(location.search).get('project') === 'p2'
       ? 'p2'
       : '',
@@ -472,6 +476,7 @@ export function Work({
     if (url.searchParams.has('task') && !url.searchParams.has('window'))
       url.searchParams.delete('task')
     if (url.searchParams.has('window')) url.searchParams.set('restore', '1')
+    if (!board) url.searchParams.delete('runtime')
     url.hash = hash
     if (url.href !== location.href) history.replaceState(null, '', url)
   }, [board, overview, sharing, lab, !!manage, !!ctx.data.collaboration])
@@ -520,13 +525,14 @@ export function Work({
           {manage && (
             <button
               aria-pressed={board}
+              aria-label="项目与对话"
               onClick={() => {
                 home(false)
                 setLab('')
                 display(true)
               }}
             >
-              项目与对话
+              项目与对话{runtimeCount > 0 && ' · ' + runtimeCount}
             </button>
           )}
           <button

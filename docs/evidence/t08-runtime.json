@@ -1,0 +1,73 @@
+{
+  "browser": "159.0.8154.59",
+  "viewports": [
+    "1360x860",
+    "390x844",
+    "320x740"
+  ],
+  "scope": "loopback only, private child handles",
+  "pageAgent": {
+    "proposal": true,
+    "readback": true,
+    "approvalAndExecutionHidden": true
+  },
+  "approvalStayedOnOriginal": true,
+  "lostStartResponse": true,
+  "offlineAndReloadSameInstance": true,
+  "otherWorkspaceIdle": true,
+  "operations": [
+    [
+      "start",
+      "service",
+      "done"
+    ],
+    [
+      "start",
+      "process",
+      "rejected"
+    ],
+    [
+      "stop",
+      "service",
+      "cancelled"
+    ],
+    [
+      "start",
+      "process",
+      "done"
+    ],
+    [
+      "stop",
+      "process",
+      "conflict"
+    ],
+    [
+      "stop",
+      "process",
+      "done"
+    ],
+    [
+      "stop",
+      "service",
+      "cancelled"
+    ],
+    [
+      "stop",
+      "service",
+      "done"
+    ]
+  ],
+  "exitCodes": [
+    0,
+    0
+  ],
+  "activeAfterStop": 0,
+  "pageErrors": 0,
+  "externalPageRequests": 0,
+  "naturalExitWithoutBrowser": {
+    "elapsedSeconds": 90.4,
+    "exitCode": 0,
+    "staleStop": "conflict",
+    "reaped": true
+  }
+}

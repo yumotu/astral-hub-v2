@@ -129,9 +129,13 @@ export function FilePanel({
           key={space.id + '.' + space.revision}
           space={space}
           online={online}
-          other={
-            data.workspaceGit ? 'Git 提交' : data.terminal ? '终端作业' : ''
-          }
+          other={[
+            data.workspaceGit && 'Git 提交',
+            data.terminal && '终端作业',
+            data.workspaceRuntime && '进程与服务',
+          ]
+            .filter(Boolean)
+            .join('、')}
           chat={data.chat}
         />
       </div>

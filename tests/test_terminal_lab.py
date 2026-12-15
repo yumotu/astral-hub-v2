@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from astral.file_lab import SAMPLE, TTL, digest
 from astral.local import IntentConflict, Local
+from astral.runtime_lab import Child
 from astral.terminal_lab import WAIT, MAX_LINES, LIMIT_SECONDS
 
 SPACE = "mac_notes"
@@ -221,3 +222,32 @@ class TerminalTests(unittest.TestCase):
         self.assertLess(limited["report"]["exit"], 0)
         self.assertTrue(limited["report"]["stopped"])
         self.assertEqual(self.app.state()["terminal"]["counts"][SPACE], 0)
+
+    def test_b09_reconnect_to_timed_out_run_with_reused_pid(self):
+        # Actual supervision timeout. Only the second fixture's displayed PID
+        # is synthetic, so no signal can reach an unrelated operating-system PID.
+        cmd = self.approve("slow")
+        key = self.app.command(cmd)["target"]
+        first = self.wait(key, lambda r: "pid" in r["report"])
+        self.now += WAIT
+        self.assertEqual(self.get(key)["state"], "unknown")
+        limited = self.wait(key)
+        self.assertEqual(limited["state"], "timeout")
+        self.assertTrue(limited["report"]["stopped"])
+        self.app = Local(self.directory, terminal_lab_enabled=True, runtime_lab_enabled=True)
+        self.addCleanup(self.app.runtime.close)
+        child = Child("process", uuid4().hex)
+        child.pid = limited["report"]["pid"]
+        self.app.runtime.children[SPACE, "process"] = child
+        with patch.object(self.app.terminal, "_launch") as launch, patch.object(child, "stop") as stop:
+            self.app.command(cmd)
+            with self.assertRaises(IntentConflict):
+                self.app.command(dict(cmd, op=uuid4().hex))
+            with self.assertRaises(PermissionError):
+                self.app.command(dict(cmd, action="runtime_apply", op=uuid4().hex))
+            launch.assert_not_called()
+            stop.assert_not_called()
+        self.assertEqual(self.get(key), limited)
+        self.assertEqual(self.get(key)["run"], first["run"])
+        self.assertGreater(child.query(), 0)
+        self.assertIsNone(child.proc.poll())

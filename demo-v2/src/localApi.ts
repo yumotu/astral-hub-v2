@@ -150,6 +150,7 @@ export type TileCatalog = {
 }
 export type State = {
   workspaceGit?: boolean
+  workspaceRuntime?: Record<string, { active: number; pending: number }> | null
   ssh?: import('./SshPanel').SshCatalog
   terminal?: import('./TerminalPanel').TerminalCatalog | null
   fileSpaces?: import('./FilePanel').FileSpace[] | null
@@ -314,6 +315,8 @@ export function useRead<T>(path: string, recipient = false) {
       if (
         e.data?.kind === 'files' &&
         (path === e.data.path ||
+          (path.startsWith('/api/runtime/') &&
+            path === e.data.path?.replace('/api/files/', '/api/runtime/')) ||
           (path.startsWith('/api/git/') &&
             path === e.data.path?.replace('/api/files/', '/api/git/')) ||
           (path.startsWith('/api/terminal/') &&

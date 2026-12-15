@@ -1,0 +1,125 @@
+.runtime-panel {
+  max-width: 1050px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+.runtime-title {
+  display: flex;
+  gap: 5px 12px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin: 14px 0;
+}
+.runtime-title h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.runtime-title span,
+.runtime-empty {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.runtime-targets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.runtime-targets .sheet {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  padding: 16px;
+}
+.runtime-targets .between {
+  width: 100%;
+}
+.runtime-targets h3 {
+  margin: 0;
+}
+.runtime-targets small {
+  margin: 0 0 10px;
+}
+.runtime-targets button {
+  margin-top: auto;
+}
+.runtime-panel .file-history {
+  margin-top: 10px;
+}
+.runtime-tag {
+  color: #706448;
+  font-size: 12px;
+  background: #f3efe5;
+  padding: 4px 9px;
+  border-radius: 13px;
+}
+.runtime-tag[data-live='true'] {
+  color: #286349;
+  background: #e5f2e9;
+}
+.runtime-panel .file-success small {
+  color: inherit;
+  margin-top: 6px;
+}
+.runtime-panel .file-success svg {
+  vertical-align: middle;
+}
+.runtime-panel .runtime-empty svg {
+  margin-bottom: 8px;
+}
+.board .binding .runtime-summary {
+  color: #346349;
+  font-size: 12px;
+}
+.board .binding .workspace-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+@container (max-width:640px) {
+  .runtime-targets {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    margin-bottom: 10px;
+  }
+  .runtime-targets .sheet {
+    padding: 12px;
+  }
+  .runtime-targets .sheet p {
+    margin: 7px 0;
+    font-size: 13px;
+  }
+  .runtime-targets .chip {
+    padding: 6px 10px;
+  }
+  .runtime-panel .file-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .runtime-panel .file-history {
+    max-height: 112px;
+  }
+  .workspace-tools button {
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+}
+
+.runtime-panel .file-history .file-row {
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 12px;
+  padding: 9px 10px;
+  text-align: left;
+  margin: 2px 0;
+}
+.runtime-panel .file-row > small {
+  flex-shrink: 0;
+  max-width: 48%;
+}
+.runtime-panel .file-row span {
+  font-size: 13px;
+}
