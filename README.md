@@ -4,6 +4,12 @@
 
 **P4 统一工作台进行中 · 2026-12-15。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03](docs/t03.md) 通过技术复核，[T04 记忆与单专家运行](docs/t04.md)已接入本地仿真。用户已验收 P2 本地仿真。P3 已完成 [T05 原生会话探针](docs/t05.md)和 [T06 配对与双端仿真](docs/t06.md)。用户限定本机隔离仿真，真机和 Linux 中转保留待验，已授权启动 P4。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
 
+**P4 第二批待验收** 见 [T07 任务、成果与资源](docs/t07.md)。从[手机 PA](http://127.0.0.1:8768/?view=mobile)确认委派，打开[桌面工作台](http://127.0.0.1:8768/?view=desktop)核对来源、实际路径和用量。操作仅写入本机合成目录。
+
+```sh
+npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8768 --data-dir .local/p4-routing
+```
+
 **P4 首批验收** 见 [T07 项目与对话](docs/t07.md)。使用独立合成目录，打开[桌面端](http://127.0.0.1:8767/?view=desktop#projects)与[手机端](http://127.0.0.1:8767/?view=mobile#projects)。
 
 ```sh

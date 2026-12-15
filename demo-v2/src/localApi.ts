@@ -17,7 +17,31 @@ export type Preference = Scope & {
   status: string
   history: { revision: number; status: string; changed: number }[]
 }
+export type Dimensions = Record<
+  'provider' | 'model' | 'executor' | 'device',
+  string
+>
+export type Resource = Dimensions & {
+  id: string
+  kind: string
+  writable: boolean
+  selectable: boolean
+  cost: number
+  priceVersion: string
+  latency: number
+  unavailable: string
+}
+type Route = {
+  policy: Dimensions & { budget: number; reach: string; priority: string }
+  path: Resource | null
+  blocked: string
+  reason: string
+  cost: number | null
+  missing: string
+}
 export type Task = Scope & {
+  activity: number
+  route: Route | null
   revision: number
   used: boolean | null
   preference: string | null
@@ -45,6 +69,21 @@ export type Task = Scope & {
 }
 export type State = {
   chat: string
+  taskIndex: {
+    pages: string[][]
+    pageSize: number
+    total: number
+    artifacts: number
+  }
+  routing: {
+    items: Resource[]
+    scenes: Record<string, string>
+    scene: string
+    revision: number
+    remaining: number
+    limit: number
+    cooldown: number
+  }
   boardReceipts: Record<string, string>
   board: { id: string; project: string; revision: number; messages: string[] }[]
   workspaces: Record<
@@ -389,7 +428,10 @@ export function useOwner() {
     warn('')
     try {
       const reply = await api<{ target: string }>('/api/action', c, data.chat)
-      if (c.action !== 'import' && !c.action.startsWith('board_'))
+      if (
+        !['import', 'route_scene'].includes(c.action) &&
+        !c.action.startsWith('board_')
+      )
         channel?.postMessage({
           kind: 'preference',
           chat: data.chat,

@@ -144,7 +144,7 @@ class Controls:
 
         return self._submit(operation_id, "cancel", (identifier(task_id),), apply)
 
-    def execute_once(self, task_id, request_id, device, action, scope):
+    def execute_once(self, task_id, request_id, device, action, scope, *, allow=None):
         """Trusted synthetic device. The actual write and consumption commit together."""
         target = tuple(map(identifier, (device, action, scope)))
         with self.project.store._transaction(write=True) as db:
@@ -153,8 +153,11 @@ class Controls:
                 raise PermissionError("请重新授权")
             if self.project.store.clock() >= request.expires:
                 raise PermissionError("请重新授权")
+            if allow is not None and not allow(db):
+                return False
             db.execute("INSERT INTO synthetic_writes VALUES (?, ?, ?, ?)", (request_id, *target))
             db.execute("UPDATE approvals SET status='consumed' WHERE request_id=?", (request_id,))
+            return True
 
     def writes(self, task_id):
         with self.project.store._transaction() as db:

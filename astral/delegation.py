@@ -209,13 +209,16 @@ class Project:
 
     def tasks(self, expert=None) -> list[Snapshot]:
         with self.store._transaction() as db:
-            args = self._scope(db)
-            sql = _SELECT + _LATEST
-            if expert is not None:
-                sql += " AND t.expert=?"
-                args += (identifier(expert),)
-            now = self.store.clock()
-            return [_snapshot(row, now) for row in db.execute(sql + " ORDER BY t.rowid", args)]
+            return self._tasks(db, expert)
+
+    def _tasks(self, db, expert=None):
+        args = self._scope(db)
+        sql = _SELECT + _LATEST
+        if expert is not None:
+            sql += " AND t.expert=?"
+            args += (identifier(expert),)
+        now = self.store.clock()
+        return [_snapshot(row, now) for row in db.execute(sql + " ORDER BY t.rowid", args)]
 
     def events(self, task_id, after=0) -> list[Snapshot]:
         with self.store._transaction() as db:
@@ -224,10 +227,16 @@ class Project:
                 _SELECT + " AND r.run_id=? AND e.seq>? ORDER BY e.seq",
                 (*self._scope(db), current.run_id, after))]
 
-    def claim(self, task_id, *, prepare=None) -> Optional[Snapshot]:
+    def claim(self, task_id, *, prepare=None, guard=None) -> Optional[Snapshot]:
         """Consume the dispatch right permanently, before any external work."""
         with self.store._transaction(write=True) as db:
             current = self._task(db, task_id)
+            if guard is not None:
+                if current.state != "queued" or current.cancel_requested or not db.execute(
+                        "SELECT 1 FROM pending WHERE run_id=?", (current.run_id,)).fetchone():
+                    return None
+                if not guard(db, current):
+                    return None
             if not db.execute("DELETE FROM pending WHERE run_id=?", (current.run_id,)).rowcount:
                 return None
             # A crash after prepare but before commit leaves a queued, retryable run.

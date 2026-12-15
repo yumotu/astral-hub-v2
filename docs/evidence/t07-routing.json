@@ -1,0 +1,36 @@
+{
+  "browser": "159.0.8154.59",
+  "views": [
+    "390x844",
+    "1360x860"
+  ],
+  "tasks": 7,
+  "artifacts": 7,
+  "pages": [
+    5,
+    2
+  ],
+  "priceVersion": "sim-v1",
+  "knownPoints": 18,
+  "calls": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "offlineCalls": 0,
+  "missingUsage": "执行器未返回用量",
+  "manual": [
+    "own",
+    8
+  ],
+  "fallback": [
+    "reader",
+    "首选轻量模型启动失败"
+  ],
+  "externalRequests": 0,
+  "pageErrors": []
+}

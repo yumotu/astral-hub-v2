@@ -1,3 +1,11 @@
+import {
+  FiltersPanel,
+  emptyFilters,
+  taskIndex,
+  Pager,
+  timeLabel,
+} from './TaskIndex'
+import { RouteReceipt, Scenario } from './Routing'
 import { ProjectBoard } from './ProjectBoard'
 import { useState, useEffect } from 'react'
 import { FileText, Inbox, Share2, Terminal, ListChecks } from 'lucide-react'
@@ -103,6 +111,7 @@ function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
       </div>
       <h2>{message.text}</h2>
       <code>任务 {key}</code>
+      {data.routing && <RouteReceipt task={t} />}
       <p>
         <button onClick={back}>回到对话</button>
       </p>
@@ -283,7 +292,7 @@ function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
         <p>
           执行 {t.calls ?? '未知'} 次 · 合成写入 {t.writes} 次
         </p>
-        <p>本地合成执行器 · 单次预算 2 份摘要 · 外发 0 次</p>
+        <p>本地合成执行器 · 仅两份授权摘要 · 外发 0 次</p>
         {t.inputChars !== null && (
           <p>
             资料与偏好共 {t.inputChars} 字符 ·{' '}
@@ -330,20 +339,23 @@ export function Work({
 }) {
   const [board, display] = useState(!!manage && location.hash === '#projects')
   const [sharing, filter] = useState(false)
-  const list = ctx.data.tasks
-    .filter(
-      (t) =>
-        !scope || (t.expert === scope.expert && t.project === scope.project),
-    )
-    .filter((t) =>
-      notifications
+  const [filters, setFilters] = useState(emptyFilters)
+  const index = taskIndex(
+    ctx.data,
+    filters,
+    selected,
+    (t) =>
+      (!scope || (t.expert === scope.expert && t.project === scope.project)) &&
+      (notifications
         ? t.state === 'waiting' && !t.cancel_requested
-        : !sharing || t.artifact,
-    )
-    .reverse()
-  const t =
-    list.find((t) => t.task_id === selected) ||
-    (!selected ? list[0] : undefined)
+        : !sharing || !!t.artifact),
+  )
+  const { items: list, current: t } = index
+  const filtered = Object.values(filters).some(Boolean)
+  function change(next: typeof emptyFilters) {
+    setFilters(next)
+    select('')
+  }
   return (
     <div className="column">
       {!notifications && (
@@ -358,7 +370,7 @@ export function Work({
             onClick={() => {
               filter(false)
               display(false)
-              select('')
+              change(emptyFilters)
             }}
           >
             <ListChecks />
@@ -369,7 +381,7 @@ export function Work({
             onClick={() => {
               filter(true)
               display(false)
-              select('')
+              change(emptyFilters)
             }}
           >
             <Share2 />
@@ -385,6 +397,7 @@ export function Work({
           online={ctx.online}
           manage={manage}
           openTask={(key) => {
+            setFilters(emptyFilters)
             select(key)
             filter(false)
             display(false)
@@ -393,24 +406,50 @@ export function Work({
       ) : (
         <div className="scroll">
           <div className="reading">
+            {manage && ctx.data.routing && (
+              <div className="sheet index-tools">
+                <FiltersPanel
+                  data={ctx.data}
+                  value={filters}
+                  change={change}
+                  labels={labels}
+                  sharing={sharing}
+                />
+                <Scenario ctx={ctx} manage={manage} />
+              </div>
+            )}
             {!list.length ? (
               <div className="sheet empty">
                 <Inbox />
                 <h3 className="justify-center">
-                  {notifications
-                    ? '暂无待处理事项'
-                    : sharing
-                      ? '暂无可分享的成果'
-                      : '暂无任务'}
+                  {filtered
+                    ? '没有符合条件的任务'
+                    : notifications
+                      ? '暂无待处理事项'
+                      : sharing
+                        ? '暂无可分享的成果'
+                        : '暂无任务'}
                 </h3>
+                {filtered && (
+                  <button onClick={() => change(emptyFilters)}>显示全部</button>
+                )}
               </div>
             ) : (
               <>
                 <div className="sheet">
                   <h3>
                     {scope ? scope.project + ' · ' + scope.expert : '获准任务'}{' '}
-                    <small>{list.length} 项</small>
+                    <small>
+                      {index.total} 项任务 · {index.artifacts} 份成果
+                    </small>
                   </h3>
+                  {manage && ctx.data.routing && (
+                    <small className="index-usage">
+                      已知用量 {index.known} 点
+                      {index.unknown > 0 &&
+                        ' · 另有 ' + index.unknown + ' 项用量未知'}
+                    </small>
+                  )}
                   {list.map((item) => (
                     <button
                       className="local-row"
@@ -420,14 +459,31 @@ export function Work({
                     >
                       <span>
                         {item.project} / {item.expert} ·{' '}
-                        {ctx.data.messages
-                          .find((m) => m.task === item.task_id)
-                          ?.text.slice(0, 32)}{' '}
-                        · {item.task_id.slice(0, 6)}
+                        {index.text.get(item.task_id)?.slice(0, 32)} ·{' '}
+                        {item.task_id.slice(0, 6)}
+                        <small>
+                          {item.artifact
+                            ? item.artifact.title +
+                              ' · v' +
+                              item.artifact.version +
+                              ' · '
+                            : ''}
+                          {item.route?.path
+                            ? item.route.path.executor +
+                              ' / ' +
+                              item.route.path.device +
+                              ' · '
+                            : ''}
+                          {!item.cancel_requested &&
+                            item.route?.blocked &&
+                            item.route.blocked + ' · '}
+                          {item.activity && timeLabel(item)}
+                        </small>
                       </span>
                       <span className="shrink-0">{labels[item.state]}</span>
                     </button>
                   ))}
+                  <Pager index={index} select={select} />
                 </div>
                 {t ? (
                   <Detail

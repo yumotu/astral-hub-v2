@@ -1,3 +1,4 @@
+import { taskIndex, Pager } from './TaskIndex'
 import { useState } from 'react'
 import { ArrowUp, Columns2, FolderOpen, MessageSquarePlus } from 'lucide-react'
 import { id, type Command, type State } from './localApi'
@@ -43,7 +44,9 @@ export function ProjectBoard({
   const visible = rows.filter((t) =>
     t.messages.some((m) => m.includes(search.trim())),
   )
-  const tasks = data.tasks.filter((t) => t.project === scope)
+  const [taskPage, chooseTask] = useState('')
+  const index = taskIndex(data, { project: scope }, taskPage)
+  const tasks = index.items
   const current = rows.find((t) => t.id === selected)
   const temp = scope === 'temp'
   const entries = temp ? temporary : current?.messages || []
@@ -157,6 +160,11 @@ export function ProjectBoard({
                   </div>
                 ))
               )}
+              {!!tasks.length && (
+                <small>
+                  {index.total} 项任务 · {index.artifacts} 份成果
+                </small>
+              )}
               {tasks.map((t) => (
                 <button
                   disabled={busy || !!preview}
@@ -166,6 +174,7 @@ export function ProjectBoard({
                   查看任务 · {t.expert} / {t.task_id.slice(0, 6)}
                 </button>
               ))}
+              <Pager index={index} select={chooseTask} />
             </section>
           )}
           {!temp && (

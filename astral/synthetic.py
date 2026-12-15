@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from .delegation import Project, Snapshot
 
@@ -10,12 +11,16 @@ from .delegation import Project, Snapshot
 @dataclass(frozen=True)
 class CountingExecutor:
     path: Path
+    profile: Optional[dict] = None
 
     def initialize(self):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS registrations(
                 run_id TEXT PRIMARY KEY NOT NULL, task_id TEXT NOT NULL,
                 status TEXT NOT NULL CHECK(status IN ('ready','sealed','executed'))
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS meters(
+                run_id TEXT PRIMARY KEY, profile TEXT NOT NULL, points INTEGER
             )""")
             db.execute("""CREATE TABLE IF NOT EXISTS effects(
                 task_id TEXT NOT NULL, run_id TEXT NOT NULL, result TEXT NOT NULL,
@@ -53,7 +58,15 @@ class CountingExecutor:
                 raise PermissionError("Run unavailable")
             db.execute("INSERT INTO effects VALUES (?, ?, ?, ?)",
                        (claim.task_id, claim.run_id, result, visible))
+            if self.profile:
+                points = self.profile["cost"] if self.profile["metered"] else None
+                db.execute("INSERT INTO meters VALUES (?,?,?)",
+                           (claim.run_id, self.profile["id"], points))
         return result
+
+    def meter(self, run_id):
+        with closing(self._connect()) as db:
+            return db.execute("SELECT profile,points FROM meters WHERE run_id=?", (run_id,)).fetchone()
 
     def count(self, run_id):
         with closing(self._connect()) as db:

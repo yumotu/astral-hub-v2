@@ -2,11 +2,11 @@
 import re
 import sqlite3
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from threading import RLock
 
-from . import workbench
+from . import routing, workbench
 from .delegation import Intent, IntentConflict
 from .experts import ACTIONS, PROJECTS, Experts, preferred_source
 from .store import Principal, Store
@@ -17,6 +17,7 @@ RECIPIENT = Principal("local", "user-b")
 WRITE = ("d1", "写入一次", "合成设备的摘要副本")
 FIELDS = {
     **ACTIONS, **workbench.ACTIONS,
+    "route_scene": "scene revision",
     "message": "text", "delegate": "text mode", "preview": "task",
     "approve": "task request expires", "reject": "task request", "cancel": "task",
     "share": "task preview expires", "unshare": "share",
@@ -44,8 +45,10 @@ class Local:
         self.executor.initialize()
         with self.store._transaction(write=True) as db:
             workbench.initialize(db)
+            routing.initialize(db)
 
-    def _message(self, op, text, mode, project="p1", expert="e1", revision=0, thread="main"):
+    def _message(self, op, text, mode, project="p1", expert="e1", revision=0, thread="main",
+                 rules=None):
         # One commit binds the original PA message to the unique accepted task.
         with self.store._transaction(write=True) as db:
             key = (self.chat.chat_id, op)
@@ -56,6 +59,8 @@ class Local:
                     raise IntentConflict(op)
                 if old[3] and self._binding(db, old[3]) != (project, expert, revision):
                     raise IntentConflict(op)
+                if old[3]:
+                    routing.verify_retry(db, old[3], rules)
                 return dict(position=old[0], task=old[3])
             task = None
             if mode:
@@ -69,10 +74,12 @@ class Local:
                 self.experts._scope(db, expert, project)
                 if revision and not self.experts.recall(db, expert, project, revision):
                     raise PermissionError
-                version = f"v1-pref-{revision}" if revision else "v1"
+                version = routing.intent_version(rules, revision)
                 intent = Intent(text, version, mode, expert, tuple(PROJECTS[project]["sources"]))
                 accepted = self.projects[project]._confirm(db, "delegate", op, intent)
                 task = accepted.task_id
+                routing.bind(db, self.chat.chat_id, accepted.run_id, rules, project, revision,
+                             mode, self.store.clock())
                 db.execute("INSERT INTO expert_inputs(run_id,revision) VALUES (?,?)",
                            (accepted.run_id, revision))
             pos = self.pa._send(db, self.chat.chat_id, text)
@@ -109,10 +116,12 @@ class Local:
             fields.add("thread")
         if action == "delegate" and "project" in data:
             fields.update(("project", "expert", "revision"))
+        if action == "delegate":
+            fields.update(routing.DEFAULT.keys() & data.keys())
         if action not in FIELDS or set(data) != fields:
             raise ValueError
         for k, v in data.items():
-            if k in ("expires", "revision", "rights"):
+            if k in ("expires", "revision", "rights", "budget"):
                 if type(v) is not int or not 0 <= v < 2**63:
                     raise ValueError
             elif not isinstance(v, str) or not v.strip() or len(v) > 4000:
@@ -121,6 +130,9 @@ class Local:
                 raise ValueError
         op, task = data["op"], data.get("task")
         with self.lock:
+            if action == "route_scene":
+                with self.store._transaction(write=True) as db:
+                    return routing.change(db, self.chat.chat_id, data)
             if action in workbench.ACTIONS:
                 with self.store._transaction(write=True) as db:
                     return workbench.change(db, self.chat.chat_id, data)
@@ -131,7 +143,7 @@ class Local:
                     raise ValueError
                 return self._message(op, data["text"], data.get("mode"), data.get("project", "p1"),
                                      data.get("expert", "e1"), data.get("revision", 0),
-                                     data.get("thread", "main"))
+                                     data.get("thread", "main"), routing.policy(data))
             c = self._controls(task, data.get("share"))
             if action in ("preview", "share"):
                 snapshot = c.project.snapshot(task)
@@ -155,9 +167,8 @@ class Local:
                 receipt = c.unshare(op, data["share"])
             return asdict(receipt)
 
-    def _messages(self):
-        with self.store._transaction() as db:
-            return [dict(position=p, text=text, time=t, op=op, task=task, mode=mode, thread=thread)
+    def _messages(self, db):
+        return [dict(position=p, text=text, time=t, op=op, task=task, mode=mode, thread=thread)
                     for p, text, t, op, task, mode, thread in db.execute("""SELECT position,body,
                     created_at,op,task,mode,thread FROM messages JOIN local_messages USING(chat_id,position)
                     WHERE chat_id=? ORDER BY position""", (self.chat.chat_id,))]
@@ -165,7 +176,8 @@ class Local:
     def tick(self):
         # First claim starts only the read. The extra write has its own one-shot grant.
         with self.lock:
-            modes = {m["task"]: m["mode"] for m in self._messages()}
+            with self.store._transaction() as db:
+                modes = {m["task"]: m["mode"] for m in self._messages(db)}
             self.experts.expire()
             for project in self.projects.values():
                 self._advance(project, modes)
@@ -189,15 +201,7 @@ class Local:
             elif not self.available:
                 continue
             elif t.state == "queued":
-                try:
-                    claim = project.claim(key, prepare=self.executor.prepare)
-                except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
-                    continue  # No claim committed. Retry the queued item next tick.
-                if claim:
-                    try:
-                        self.executor.execute(claim)
-                    except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
-                        project.mark_unknown(claim)
+                self._dispatch(project, key, modes[key])
             else:
                 t, result = resolve_read(project, self.executor, t)
                 if not result or t.cancel_requested or t.state not in ("running", "waiting"):
@@ -209,11 +213,35 @@ class Local:
                         controls.request("request:" + suffix, key, *WRITE)
                         continue
                     if grant.status == "approved":
-                        controls.execute_once(key, grant.request_id, *WRITE)
+                        def allow(db):
+                            return routing.allow_write(db, self.chat.chat_id, t.run_id,
+                                                       WRITE[0], self.store.clock())
+                        if not controls.execute_once(key, grant.request_id, *WRITE, allow=allow):
+                            continue
                     elif grant.status != "consumed":
                         continue
                 t = project.record(key, t.run_id, t.seq + 1, "completed", result=result)
                 self._publish(project, t)
+
+    def _dispatch(self, project, key, mode):
+        path = None
+
+        def reserve(db, current):
+            nonlocal path
+            _, _, revision = self._binding(db, key)
+            path = routing.reserve(db, self.chat.chat_id, current, project.name,
+                                   revision, mode, self.store.clock())
+            return bool(path)
+
+        try:
+            claim = project.claim(key, prepare=self.executor.prepare, guard=reserve)
+        except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
+            return  # No claim committed. Retry the queued item next tick.
+        if claim:
+            try:
+                replace(self.executor, profile=path).execute(claim)
+            except (ConnectionError, TimeoutError, sqlite3.Error, PermissionError):
+                project.mark_unknown(claim)
 
     def _publish(self, project, task):
         summary = self.experts.compose(project, task)
@@ -233,15 +261,17 @@ class Local:
                       FROM shares s JOIN previews USING(preview_id) JOIN runs USING(run_id)
                       JOIN operations o USING(task_id) WHERE o.instance=? AND account=?
                       AND s.instance=o.instance AND s.recipient=?""", (*scope, RECIPIENT.account))]
-            messages = self._messages()
+            messages = self._messages(db)
             positions = {m["task"]: m["position"] for m in messages if m["task"]}
             tasks = [self._describe(db, project, t) for project in self.projects.values()
-                     for t in project.tasks() if t.task_id in positions]
+                     for t in project._tasks(db) if t.task_id in positions]
             tasks.sort(key=lambda t: positions[t["task_id"]])
             return dict(messages=messages, tasks=tasks, shares=shares,
+                        taskIndex=workbench.task_index(tasks),
                         boardReceipts=dict(db.execute(
                             "SELECT op,thread FROM board_changes WHERE chat_id=?", (self.chat.chat_id,))),
                         board=workbench.snapshot(db, self.chat.chat_id),
+                        routing=routing.catalog(db, self.chat.chat_id, self.store.clock()),
                         workspaces=workbench.WORKSPACES,
                         projects={key: dict(name=p["name"], sources=list(p["sources"]))
                                   for key, p in PROJECTS.items()},
@@ -267,10 +297,21 @@ class Local:
             calls = self.executor.count(task.run_id)
         except sqlite3.Error:
             calls = None  # Missing evidence is not zero calls.
+        try:
+            meter = self.executor.meter(task.run_id) if calls else None
+        except sqlite3.Error:
+            meter = None
+        activity = db.execute("""SELECT COALESCE(a.changed,CAST(strftime('%s',m.created_at) AS INTEGER))
+            FROM local_messages l JOIN messages m USING(chat_id,position)
+            LEFT JOIN run_activity a ON a.run_id=? WHERE l.task=? AND l.chat_id=?""",
+            (task.run_id, task.task_id, self.chat.chat_id)).fetchone()[0]
         snapshot = asdict(task)
         if not valid:
             snapshot["sources"] = ()
-        return dict(**snapshot, calls=calls, writes=len(project.controls.writes(task.task_id)),
+        writes = db.execute("""SELECT COUNT(*) FROM synthetic_writes
+            JOIN approvals USING(request_id) WHERE run_id=?""", (task.run_id,)).fetchone()[0]
+        return dict(**snapshot, calls=calls, writes=writes,
+                    route=routing.describe(db, task.run_id, calls, meter), activity=activity,
                     project=project.name, expert=expert, revision=revision, preference=note,
                     renewal=renewal, firstSource=preferred_source(project.name, note),
                     used=bool(used) if used is not None else None, inputChars=chars,

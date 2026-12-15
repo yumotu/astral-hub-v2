@@ -24,6 +24,7 @@ import {
   type Thread,
 } from './ThreadPicker'
 import { ExpertPanel, preference } from './ExpertPanel'
+import { ResourcePicker, defaults, localChoices, forecast } from './Routing'
 import './index.css'
 import './local.css'
 
@@ -85,6 +86,7 @@ function Chat({
   const choice = entry.choice || ''
   const expert = locked || choice
   const [draft, preview] = useState<Command>()
+  const quote = draft && data.routing && forecast(data, draft)
   const [suggest, show] = useState(false)
   const [cursor, move] = useState(0)
   const mention = expertMention(input, data, locked, !!draft)
@@ -104,12 +106,13 @@ function Chat({
   }
   useLayoutEffect(() => {
     if (flow.current) flow.current.scrollTop = flow.current.scrollHeight
-  }, [messages.length, draft])
+  }, [messages.length, !!draft])
   function delegate(
     text = input.trim() || '请整理所选项目的两份摘要',
     executor = choice || locked || 'e1',
   ) {
     preview({
+      ...(data.routing ? defaults : {}),
       action: 'delegate',
       op: id(),
       text,
@@ -174,7 +177,7 @@ function Chat({
     await send({ action: 'message', thread, op: quick ? id() : entry.op, text })
   }
   async function confirm() {
-    if (!draft || stale || mismatched) return
+    if (!draft || stale || mismatched || quote?.error) return
     if (input.trim() === draft.text) edit(input, draft.op)
     await send(draft)
   }
@@ -229,6 +232,7 @@ function Chat({
                     setProject(e.target.value)
                     preview({
                       ...draft,
+                      ...(data.routing ? localChoices : {}),
                       project: e.target.value,
                       op: id(),
                       revision: 0,
@@ -267,6 +271,7 @@ function Chat({
                 <label className="paper block">
                   <input
                     type="checkbox"
+                    disabled={draft.reach === 'extended'}
                     checked={!!draft.revision}
                     onChange={(e) =>
                       preview({
@@ -277,9 +282,18 @@ function Chat({
                     }
                   />
                   使用项目偏好 v{item.revision} · {item.text}
+                  {draft.reach === 'extended' && '（需先选择仅本地）'}
                 </label>
               ) : (
                 <small>本次不使用项目偏好</small>
+              )}
+              {quote && (
+                <ResourcePicker
+                  data={data}
+                  draft={draft}
+                  quote={quote}
+                  update={preview}
+                />
               )}
               {!data.available && (
                 <p>本地执行器不可用，确认后保留任务等待恢复。</p>
@@ -287,6 +301,9 @@ function Chat({
               <label className="paper block">
                 <input
                   type="checkbox"
+                  disabled={
+                    draft.mode !== 'approval' && quote?.canWrite === false
+                  }
                   checked={draft.mode === 'approval'}
                   onChange={(e) =>
                     preview({
@@ -296,7 +313,9 @@ function Chat({
                     })
                   }
                 />{' '}
-                模拟额外写入 · 等待审批后才可写入 d1
+                {quote?.canWrite !== false || draft.mode === 'approval'
+                  ? '模拟额外写入 · 等待审批后才可写入 d1'
+                  : '额外写入不可用 · 需选择仅本地且可写的 d1'}
               </label>
               <button
                 onClick={() => {
@@ -312,7 +331,7 @@ function Chat({
                 退回草稿
               </button>
               <button
-                disabled={!online || stale || mismatched}
+                disabled={!online || stale || mismatched || !!quote?.error}
                 className="primary"
                 onClick={confirm}
               >

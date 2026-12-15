@@ -49,6 +49,20 @@ def initialize(db):
         FOREIGN KEY(chat_id,thread) REFERENCES board_threads(chat_id,thread))""")
 
 
+def task_index(tasks):
+    """Page only authorized references, preserving the original PA order for history."""
+    size = 5
+    # Equal timestamps use descending message position.
+    ordered = sorted(reversed(tasks), key=lambda task: task["activity"], reverse=True)
+    keys = [task["task_id"] for task in ordered]
+    return {
+        "pages": [keys[i:i + size] for i in range(0, len(keys), size)],
+        "pageSize": size,
+        "total": len(keys),
+        "artifacts": sum(t["artifact"] is not None for t in ordered),
+    }
+
+
 def snapshot(db, chat):
     return [
         {"id": t, "project": p, "revision": r, "messages": json.loads(content)}
