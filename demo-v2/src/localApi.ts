@@ -149,6 +149,7 @@ export type TileCatalog = {
   defaults: TileId[]
 }
 export type State = {
+  terminal?: import('./TerminalPanel').TerminalCatalog | null
   fileSpaces?: import('./FilePanel').FileSpace[] | null
   collaboration?: import('./Collaboration').Collaboration
   tileCatalog?: TileCatalog
@@ -216,7 +217,7 @@ export const channel =
     ? null
     : new BroadcastChannel('astral-local-revoke')
 
-class Refused extends Error {}
+export class Refused extends Error {}
 export async function api<T>(
   path: string,
   command?: Command,
@@ -307,7 +308,13 @@ export function useRead<T>(path: string, recipient = false) {
       if (suspended.current && !document.hidden) visible()
     }
     function revoked(e: MessageEvent) {
-      if (e.data?.kind === 'files' && path === e.data.path) {
+      if (
+        e.data?.kind === 'files' &&
+        (path === e.data.path ||
+          (path.startsWith('/api/terminal/') &&
+            path.split('/').slice(0, 5).join('/') ===
+              e.data.path?.replace('/api/files/', '/api/terminal/')))
+      ) {
         if (e.data.mask) clear()
         if (!document.hidden) void refresh()
         return

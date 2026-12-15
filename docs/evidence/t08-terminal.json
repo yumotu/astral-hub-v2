@@ -1,0 +1,57 @@
+{
+    "browser": "159.0.8154.59",
+    "viewports": [
+        "1360x860",
+        "390x844",
+        "320x740"
+    ],
+    "agentActions": [
+        "choose",
+        "activate",
+        "activate",
+        "activate",
+        "activate"
+    ],
+    "invalid": {
+        "unapproved": 409,
+        "wrongDevice": 403,
+        "missingOwner": 403,
+        "extraCommand": 400,
+        "versionConflict": 409,
+        "oldApproval": 409
+    },
+    "recovery": {
+        "droppedStartReply": true,
+        "pendingOnReloadBeforeAcceptance": true,
+        "lateStartAfterCancel": 409,
+        "phoneOffline": true,
+        "hostRestartDuringRun": true,
+        "seenWaiting": true,
+        "sameRun": true,
+        "sameProcess": true,
+        "oldOutputPreserved": true,
+        "exit": 0,
+        "lines": 7,
+        "duplicateReceipt": 200,
+        "freshStart": 409
+    },
+    "deadline": {
+        "exit": -9,
+        "stopped": true,
+        "retainedLines": 2
+    },
+    "stderrExit": 2,
+    "statsDigestMatched": true,
+    "states": [
+        "cancelled",
+        "cancelled",
+        "done",
+        "rejected",
+        "conflict",
+        "failed",
+        "timeout",
+        "done"
+    ],
+    "externalRequests": 0,
+    "pageErrors": 0
+}

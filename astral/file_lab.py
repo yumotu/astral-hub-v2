@@ -205,6 +205,13 @@ class FileLab:
             spaces.append(dict(info, id=key, enabled=bool(enabled), revision=revision, active=active))
         return spaces
 
+    def names(self, db, space, records=None):
+        names = {SAMPLE, "待办.txt"} if SPACES[space]["workspace"] == "notes" else set()
+        if records is None:
+            records = self._records(db, space)
+        names.update(r["name"] for r in records)
+        return names
+
     def view(self, space):
         with self.store._transaction(write=True) as db:
             _, enabled, revision = self._grant(db, space)
@@ -215,8 +222,7 @@ class FileLab:
             result["receipts"] = dict(db.execute(
                 "SELECT op,target FROM file_actions WHERE chat=?", (self.chat,)))
             records = self._records(db, space)
-            names = {SAMPLE, "待办.txt"} if SPACES[space]["workspace"] == "notes" else set()
-            names.update(r["name"] for r in records)
+            names = self.names(db, space, records)
             versions = {}
             with self._folder(db, space) as folder:
                 for name in sorted(names):

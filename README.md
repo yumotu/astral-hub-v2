@@ -4,6 +4,12 @@
 
 **P5 受控工作环境进行中 · 2026-12-15。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03](docs/t03.md) 通过技术复核，[T04 记忆与单专家运行](docs/t04.md)已接入本地仿真。用户已验收 P2 本地仿真。P3 已完成 [T05 原生会话探针](docs/t05.md)和 [T06 配对与双端仿真](docs/t06.md)。用户限定本机隔离仿真，真机和 Linux 中转保留待验，P4 本地仿真已通过用户验收，已授权进入 P5。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
 
+**P5 第二批待验收** 见 [T08 终端作业和 Agent 调用](docs/t08.md#terminal)。在[桌面终端](http://127.0.0.1:8776/?view=desktop#terminal)预览「检查一级标题」，用[手机终端](http://127.0.0.1:8776/?view=mobile#terminal)批准一次，再确认启动。等待超时可查原作业。只对单份合成快照运行固定命令，不接真实服务。
+
+```sh
+npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8776 --data-dir .local/p5-terminal --terminal-lab
+```
+
 **P5 首批待验收** 见 [T08 文件操作与审批](docs/t08.md)。用[桌面文件页](http://127.0.0.1:8775/?view=desktop#files)预览修改，再从[手机文件页](http://127.0.0.1:8775/?view=mobile#files)打开同一审批。批准后仍需确认执行。本机专用目录内的合成文本会真实变化，不连接外部设备或服务。
 
 ```sh

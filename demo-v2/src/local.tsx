@@ -477,7 +477,7 @@ function Owner() {
     select('')
   }, [data?.chat])
   const [page, go] = useState<Page>(
-    ['#projects', '#work', '#tasks', '#shares', '#files'].includes(
+    ['#projects', '#work', '#tasks', '#shares', '#files', '#terminal'].includes(
       location.hash,
     )
       ? 'work'

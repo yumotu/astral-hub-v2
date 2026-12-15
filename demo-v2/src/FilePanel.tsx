@@ -129,6 +129,7 @@ export function FilePanel({
           key={space.id + '.' + space.revision}
           space={space}
           online={online}
+          terminal={!!data.terminal}
           chat={data.chat}
         />
       </div>
@@ -139,10 +140,12 @@ function Workspace({
   space,
   online,
   chat,
+  terminal,
 }: {
   space: FileSpace
   online: boolean
   chat: string
+  terminal: boolean
 }) {
   const path = '/api/files/' + chat + '/' + space.id
   const { data, status, refresh } = useRead<Snapshot>(path, true)
@@ -253,7 +256,9 @@ function Workspace({
         <section className="sheet file-confirm">
           <p>
             {space.enabled
-              ? '将隐藏文件与差异，作废所有未执行的审批。已完成的修改保留。'
+              ? terminal
+                ? '将隐藏文件、差异和终端输出，作废所有未执行的审批。已发作业会继续，已完成的修改保留。'
+                : '将隐藏文件与差异，作废所有未执行的审批。已完成的修改保留。'
               : '恢复读取此合成目录，不恢复旧审批。'}
           </p>
           <button onClick={() => ask(false)}>取消</button>

@@ -14,32 +14,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import {
+  button,
+  click,
+  see,
+  capture,
+  list,
+  enable,
+  action,
+} from './check-lab-helpers.mjs'
+
 const root = fileURLToPath(new URL('../', import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), 't08-files-'))
 const dir = join(temp, 'db')
 
-const button = (page, name) => page.getByRole('button', { name, exact: true })
-const click = (page, name) => button(page, name).click()
-const see = (p, text) =>
-  p.getByText(text).filter({ visible: true }).first().waitFor()
-const capture = async (p, name) => {
-  assert.ok(
-    await p.evaluate(() =>
-      [
-        document.documentElement,
-        ...document.querySelectorAll(
-          '.file-frame,.file-diff,.file-panel,.file-main,.worktabs,.file-editor,.file-grid',
-        ),
-      ].every((el) => el.scrollWidth <= el.clientWidth + 1),
-    ),
-    name + ' overflow',
-  )
-  if (process.env.ASTRAL_SHOTS)
-    await p.screenshot({
-      path: join(process.env.ASTRAL_SHOTS, name + '.png'),
-      animations: 'disabled',
-    })
-}
 let browser, service, url
 async function start(port = 0) {
   service = spawn(
@@ -71,33 +59,6 @@ const state = async () => (await fetch(url + 'api/state')).json()
 const errors = [],
   external = [],
   calls = []
-const list = (p) => p.evaluate(() => window.astralAgent.list())
-const invoke = (p, request) =>
-  p.evaluate((req) => window.astralAgent.invoke(req), request)
-const enable = async (p) => {
-  await click(p, '页面 Agent')
-  await click(p, '仅授权当前窗口')
-  await click(p, '返回页面')
-}
-const action = async (p, label, value, allow = true) => {
-  const available = await list(p)
-  const t = available.find(
-    (item) =>
-      item.name === label || (label instanceof RegExp && label.test(item.name)),
-  )
-  assert.ok(
-    t,
-    'missing ' + label + ' in ' + available.map((t) => t.name).join('|'),
-  )
-  const req = { op: crypto.randomUUID(), target: t.target, value }
-  const result = invoke(p, req)
-  await see(p, '允许本次 Agent 操作？')
-  assert.ok(!(await list(p)).some((t) => t.name === '允许本次操作'))
-  await click(p, allow ? '允许本次操作' : '拒绝操作')
-  assert.equal((await result).status, allow ? 'dispatched' : 'cancelled')
-  if (allow) calls.push(t.action)
-  assert.equal((await invoke(p, req)).status, 'duplicate')
-}
 try {
   await start()
   browser = await chromium.launch({
@@ -178,11 +139,11 @@ try {
   await see(d, '桌面复核成果')
   await capture(d, 'files-desktop')
   await enable(d)
-  await action(d, '编辑文件')
+  calls.push(await action(d, '编辑文件'))
   await see(d, '尚无差异')
   assert.ok(await button(d, '预览差异').isDisabled())
-  await action(d, '文件内容', after)
-  await action(d, '预览差异')
+  calls.push(await action(d, '文件内容', after))
+  calls.push(await action(d, '预览差异'))
   await phase(d, 'pending')
   await capture(d, 'diff-desktop')
   assert.equal(await d.locator('[data-line="+"]').count(), 2)

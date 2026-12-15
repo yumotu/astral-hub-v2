@@ -6,7 +6,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from threading import RLock
 
-from . import apps, collab, file_lab, routing, workbench
+from . import apps, collab, file_lab, routing, terminal_lab, workbench
 from .delegation import Intent, IntentConflict
 from .experts import ACTIONS, PROJECTS, Experts, preferred_source
 from .store import Principal, Store
@@ -17,6 +17,7 @@ RECIPIENT = Principal("local", "user-b")
 WRITE = ("d1", "写入一次", "合成设备的摘要副本")
 FIELDS = {
     **ACTIONS, **workbench.ACTIONS, **apps.ACTIONS, **collab.ACTIONS, **file_lab.ACTIONS,
+    **terminal_lab.ACTIONS,
     "route_scene": "scene revision",
     "message": "text", "delegate": "text mode", "preview": "task",
     "approve": "task request expires", "reject": "task request", "cancel": "task",
@@ -25,13 +26,15 @@ FIELDS = {
 
 
 class Local:
-    def __init__(self, directory: Path, *, available=True, clock=time.time, file_lab_enabled=False):
+    def __init__(self, directory: Path, *, available=True, clock=time.time,
+                 file_lab_enabled=False, terminal_lab_enabled=False):
         self.available = available
         self.lock = RLock()
         self.store = Store(directory / "local.sqlite", clock=clock)
         self.store.initialize()
         self.chat = self.store.provision(OWNER)
-        self.files = file_lab.FileLab(self.store, self.chat.chat_id) if file_lab_enabled else None
+        self.files = file_lab.FileLab(self.store, self.chat.chat_id) if (file_lab_enabled or terminal_lab_enabled) else None
+        self.terminal = terminal_lab.TerminalLab(self.files) if terminal_lab_enabled else None
         self.store.provision(RECIPIENT)
         for name in PROJECTS:
             self.store.provision_project(OWNER, name)
@@ -124,7 +127,7 @@ class Local:
         if action not in FIELDS or set(data) != fields:
             raise ValueError
         for k, v in data.items():
-            if action == "file_preview" and k in ("name", "text"):
+            if action in ("file_preview", "term_preview") and k in ("name", "text"):
                 if not isinstance(v, str) or len(v) > 4000:
                     raise ValueError
             elif k in ("expires", "revision", "rights", "budget", "start", "minutes", "version"):
@@ -136,6 +139,10 @@ class Local:
                 raise ValueError
         op, task = data["op"], data.get("task")
         with self.lock:
+            if action in terminal_lab.ACTIONS:
+                if not self.terminal:
+                    raise PermissionError
+                return self.terminal.change(data, self.available)
             if action in file_lab.ACTIONS:
                 if not self.files:
                     raise PermissionError
@@ -301,6 +308,7 @@ class Local:
             tasks = self._work_tasks(db, messages)
             board = workbench.snapshot(db, self.chat.chat_id)
             return dict(messages=messages, tasks=tasks, shares=shares,
+                        terminal=self.terminal.catalog(db) if self.terminal else None,
                         fileSpaces=self.files.catalog(db) if self.files else None,
                         collaboration=collab.catalog(db, self.chat.chat_id, tasks, self.available),
                         taskIndex=workbench.task_index(tasks),

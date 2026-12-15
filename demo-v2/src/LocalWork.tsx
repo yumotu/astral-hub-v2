@@ -1,3 +1,4 @@
+import { TerminalPanel } from './TerminalPanel'
 import { FilePanel } from './FilePanel'
 import { TaskTabs, restoreTask } from './TaskTabs'
 import { Trace } from './Collaboration'
@@ -364,11 +365,18 @@ export function Work({
 }) {
   const catalog = manage && ctx.data.tileCatalog
   const spaces = manage && ctx.data.fileSpaces
-  const [files, showFiles] = useState(!!spaces && location.hash === '#files')
+  const terminal = manage && ctx.data.terminal
+  const [lab, setLab] = useState<'files' | 'terminal' | ''>(
+    terminal && location.hash === '#terminal'
+      ? 'terminal'
+      : spaces && location.hash === '#files'
+        ? 'files'
+        : '',
+  )
   const [folder, setFolder] = useState('')
-  function openFiles(key = '') {
+  function openFiles(key = '', page: 'terminal' | 'files' = 'files') {
     setFolder(key)
-    showFiles(true)
+    setLab(page)
     display(false)
     home(false)
     filter(false)
@@ -376,7 +384,7 @@ export function Work({
   const [board, display] = useState(!!manage && location.hash === '#projects')
   const [overview, home] = useState(
     !!catalog &&
-      !files &&
+      !lab &&
       !board &&
       !['#tasks', '#shares'].includes(location.hash),
   )
@@ -384,7 +392,7 @@ export function Work({
   const [jump, point] = useState<'usage' | 'detail'>()
   const container = useRef<HTMLDivElement>(null)
   const openTile: OpenTile = (target, key = '') => {
-    showFiles(false)
+    setLab('')
     home(false)
     display(target === 'projects')
     launch(target === 'projects' ? key : '')
@@ -416,7 +424,7 @@ export function Work({
   }, [jump])
   const [sharing, filter] = useState(!!manage && location.hash === '#shares')
   const [restored] = useState(() =>
-    manage && ctx.data.collaboration && !files && !overview && !board
+    manage && ctx.data.collaboration && !lab && !overview && !board
       ? restoreTask(ctx.data, !!mobile)
       : '',
   )
@@ -434,8 +442,8 @@ export function Work({
   }, [])
   useLayoutEffect(() => {
     if (!manage || !ctx.data.collaboration) return
-    const hash = files
-      ? '#files'
+    const hash = lab
+      ? '#' + lab
       : overview
         ? '#work'
         : board
@@ -449,7 +457,7 @@ export function Work({
     if (url.searchParams.has('window')) url.searchParams.set('restore', '1')
     url.hash = hash
     if (url.href !== location.href) history.replaceState(null, '', url)
-  }, [board, overview, sharing, files, !!manage, !!ctx.data.collaboration])
+  }, [board, overview, sharing, lab, !!manage, !!ctx.data.collaboration])
   const [filters, setFilters] = useState(emptyFilters)
   const index = taskIndex(
     ctx.data,
@@ -474,14 +482,15 @@ export function Work({
           className={
             'worktabs' +
             (catalog ? ' with-tiles' : '') +
-            (spaces ? ' with-files' : '')
+            (spaces ? ' with-files' : '') +
+            (terminal ? ' with-terminal' : '')
           }
         >
           {catalog && (
             <button
               aria-pressed={overview}
               onClick={() => {
-                showFiles(false)
+                setLab('')
                 home(true)
                 display(false)
                 launch('')
@@ -496,7 +505,7 @@ export function Work({
               aria-pressed={board}
               onClick={() => {
                 home(false)
-                showFiles(false)
+                setLab('')
                 display(true)
               }}
             >
@@ -504,9 +513,9 @@ export function Work({
             </button>
           )}
           <button
-            aria-pressed={!files && !overview && !board && !sharing}
+            aria-pressed={!lab && !overview && !board && !sharing}
             onClick={() => {
-              showFiles(false)
+              setLab('')
               filter(false)
               home(false)
               display(false)
@@ -517,9 +526,9 @@ export function Work({
             任务与成果
           </button>
           <button
-            aria-pressed={!files && !overview && !board && sharing}
+            aria-pressed={!lab && !overview && !board && sharing}
             onClick={() => {
-              showFiles(false)
+              setLab('')
               filter(true)
               home(false)
               display(false)
@@ -531,7 +540,7 @@ export function Work({
           </button>
           {spaces && (
             <button
-              aria-pressed={files}
+              aria-pressed={lab === 'files'}
               aria-label="文件"
               onClick={() => openFiles()}
             >
@@ -541,11 +550,24 @@ export function Work({
                 ' · ' + spaces.reduce((n, s) => n + s.active, 0)}
             </button>
           )}
+          {terminal && (
+            <button
+              aria-pressed={lab === 'terminal'}
+              aria-label="终端"
+              onClick={() => openFiles('', 'terminal')}
+            >
+              <Terminal />
+              终端
+              {Object.values(terminal.counts).some(Boolean) &&
+                ' · ' +
+                  Object.values(terminal.counts).reduce((a, b) => a + b, 0)}
+            </button>
+          )}
         </div>
       )}
       {manage &&
         ctx.data.collaboration &&
-        !files &&
+        !lab &&
         !overview &&
         !board &&
         !sharing && (
@@ -560,13 +582,23 @@ export function Work({
             }}
           />
         )}
-      {files && spaces ? (
+      {lab === 'terminal' && terminal ? (
+        <TerminalPanel
+          data={ctx.data}
+          initial={folder}
+          online={ctx.online}
+          files={openFiles}
+        />
+      ) : lab === 'files' && spaces ? (
         <FilePanel data={ctx.data} initial={folder} online={ctx.online} />
       ) : overview ? null : board && manage ? (
         <ProjectBoard
           key={ctx.data.chat}
           initialProject={project}
           openFiles={spaces ? openFiles : undefined}
+          openTerminal={
+            terminal ? (key) => openFiles(key, 'terminal') : undefined
+          }
           data={ctx.data}
           mobile={!!mobile}
           online={ctx.online}
