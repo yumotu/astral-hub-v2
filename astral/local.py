@@ -6,7 +6,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from threading import RLock
 
-from . import apps, collab, file_lab, routing, terminal_lab, workbench
+from . import apps, collab, file_lab, routing, terminal_lab, workbench, workspace_git
 from .delegation import Intent, IntentConflict
 from .experts import ACTIONS, PROJECTS, Experts, preferred_source
 from .store import Principal, Store
@@ -17,7 +17,7 @@ RECIPIENT = Principal("local", "user-b")
 WRITE = ("d1", "写入一次", "合成设备的摘要副本")
 FIELDS = {
     **ACTIONS, **workbench.ACTIONS, **apps.ACTIONS, **collab.ACTIONS, **file_lab.ACTIONS,
-    **terminal_lab.ACTIONS,
+    **terminal_lab.ACTIONS, **workspace_git.ACTIONS,
     "route_scene": "scene revision",
     "message": "text", "delegate": "text mode", "preview": "task",
     "approve": "task request expires", "reject": "task request", "cancel": "task",
@@ -27,13 +27,14 @@ FIELDS = {
 
 class Local:
     def __init__(self, directory: Path, *, available=True, clock=time.time,
-                 file_lab_enabled=False, terminal_lab_enabled=False):
+                 file_lab_enabled=False, terminal_lab_enabled=False, git_lab_enabled=False):
         self.available = available
         self.lock = RLock()
         self.store = Store(directory / "local.sqlite", clock=clock)
         self.store.initialize()
         self.chat = self.store.provision(OWNER)
-        self.files = file_lab.FileLab(self.store, self.chat.chat_id) if (file_lab_enabled or terminal_lab_enabled) else None
+        self.files = file_lab.FileLab(self.store, self.chat.chat_id) if (file_lab_enabled or terminal_lab_enabled or git_lab_enabled) else None
+        self.git = workspace_git.WorkspaceGit(self.files) if git_lab_enabled else None
         self.terminal = terminal_lab.TerminalLab(self.files) if terminal_lab_enabled else None
         self.store.provision(RECIPIENT)
         for name in PROJECTS:
@@ -139,6 +140,10 @@ class Local:
                 raise ValueError
         op, task = data["op"], data.get("task")
         with self.lock:
+            if action in workspace_git.ACTIONS:
+                if not self.git:
+                    raise PermissionError
+                return self.git.change(data, self.available)
             if action in terminal_lab.ACTIONS:
                 if not self.terminal:
                     raise PermissionError
@@ -308,6 +313,7 @@ class Local:
             tasks = self._work_tasks(db, messages)
             board = workbench.snapshot(db, self.chat.chat_id)
             return dict(messages=messages, tasks=tasks, shares=shares,
+                        workspaceGit=bool(self.git),
                         terminal=self.terminal.catalog(db) if self.terminal else None,
                         fileSpaces=self.files.catalog(db) if self.files else None,
                         collaboration=collab.catalog(db, self.chat.chat_id, tasks, self.available),

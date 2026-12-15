@@ -60,7 +60,7 @@ function content(root: HTMLElement) {
     if (
       !p ||
       p.closest(
-        '[inert],[hidden],[data-agent],script,style,option,[aria-hidden=true]',
+        '[inert],[hidden],[data-agent],[data-private],script,style,option,[aria-hidden=true]',
       ) ||
       !p.getClientRects().length ||
       getComputedStyle(p).visibility !== 'visible'

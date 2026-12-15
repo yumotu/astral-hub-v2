@@ -149,6 +149,8 @@ export type TileCatalog = {
   defaults: TileId[]
 }
 export type State = {
+  workspaceGit?: boolean
+  ssh?: import('./SshPanel').SshCatalog
   terminal?: import('./TerminalPanel').TerminalCatalog | null
   fileSpaces?: import('./FilePanel').FileSpace[] | null
   collaboration?: import('./Collaboration').Collaboration
@@ -220,7 +222,8 @@ export const channel =
 export class Refused extends Error {}
 export async function api<T>(
   path: string,
-  command?: Command,
+  command?:
+    Command | { action: string; session: string; [k: string]: string | number },
   chat?: string,
 ): Promise<T> {
   const controller = new AbortController()
@@ -311,6 +314,8 @@ export function useRead<T>(path: string, recipient = false) {
       if (
         e.data?.kind === 'files' &&
         (path === e.data.path ||
+          (path.startsWith('/api/git/') &&
+            path === e.data.path?.replace('/api/files/', '/api/git/')) ||
           (path.startsWith('/api/terminal/') &&
             path.split('/').slice(0, 5).join('/') ===
               e.data.path?.replace('/api/files/', '/api/terminal/')))

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { TerminalPanel } from './TerminalPanel'
 import { FilePanel } from './FilePanel'
 import { TaskTabs, restoreTask } from './TaskTabs'
@@ -30,6 +31,10 @@ import {
   type Task,
   type Preview,
 } from './localApi'
+
+const SshPanel = lazy(() =>
+  import('./SshPanel').then((m) => ({ default: m.SshPanel })),
+)
 
 export const labels: Record<string, string> = {
   queued: '排队中',
@@ -365,7 +370,14 @@ export function Work({
 }) {
   const catalog = manage && ctx.data.tileCatalog
   const spaces = manage && ctx.data.fileSpaces
-  const terminal = manage && ctx.data.terminal
+  const legacy = manage && ctx.data.terminal
+  const ssh = manage && ctx.data.ssh
+  const terminal = ssh || legacy
+  const activeJobs = ssh
+    ? ssh.active
+    : legacy
+      ? Object.values(legacy.counts).reduce((a, b) => a + b, 0)
+      : 0
   const [lab, setLab] = useState<'files' | 'terminal' | ''>(
     terminal && location.hash === '#terminal'
       ? 'terminal'
@@ -388,7 +400,12 @@ export function Work({
       !board &&
       !['#tasks', '#shares'].includes(location.hash),
   )
-  const [project, launch] = useState('')
+  const [project, launch] = useState(() =>
+    ctx.data.workspaceGit &&
+    new URLSearchParams(location.search).get('project') === 'p2'
+      ? 'p2'
+      : '',
+  )
   const [jump, point] = useState<'usage' | 'detail'>()
   const container = useRef<HTMLDivElement>(null)
   const openTile: OpenTile = (target, key = '') => {
@@ -558,9 +575,7 @@ export function Work({
             >
               <Terminal />
               终端
-              {Object.values(terminal.counts).some(Boolean) &&
-                ' · ' +
-                  Object.values(terminal.counts).reduce((a, b) => a + b, 0)}
+              {activeJobs > 0 && ' · ' + activeJobs}
             </button>
           )}
         </div>
@@ -582,7 +597,11 @@ export function Work({
             }}
           />
         )}
-      {lab === 'terminal' && terminal ? (
+      {lab === 'terminal' && ssh ? (
+        <Suspense fallback={<div className="sheet">正在打开终端…</div>}>
+          <SshPanel key={ctx.data.chat} chat={ctx.data.chat} catalog={ssh} />
+        </Suspense>
+      ) : lab === 'terminal' && legacy ? (
         <TerminalPanel
           data={ctx.data}
           initial={folder}
@@ -597,7 +616,7 @@ export function Work({
           initialProject={project}
           openFiles={spaces ? openFiles : undefined}
           openTerminal={
-            terminal ? (key) => openFiles(key, 'terminal') : undefined
+            legacy ? (key) => openFiles(key, 'terminal') : undefined
           }
           data={ctx.data}
           mobile={!!mobile}

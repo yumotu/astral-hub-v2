@@ -4,7 +4,15 @@
 
 **P5 受控工作环境进行中 · 2026-12-15。** 已按更新后的 [T01 交互流程与状态表](docs/t01.md)进入 [T02 第二版双端演示](docs/demo-v2.html)，用户已接受第二版。[T03](docs/t03.md) 通过技术复核，[T04 记忆与单专家运行](docs/t04.md)已接入本地仿真。用户已验收 P2 本地仿真。P3 已完成 [T05 原生会话探针](docs/t05.md)和 [T06 配对与双端仿真](docs/t06.md)。用户限定本机隔离仿真，真机和 Linux 中转保留待验，P4 本地仿真已通过用户验收，已授权进入 P5。独立本地仓库，主工作分支为 `codex/leader`。旧数据迁移、外部调用和发布尚未启动。旧仓保持冻结，两个项目不共享 Git 历史。
 
-**P5 第二批待验收** 见 [T08 终端作业和 Agent 调用](docs/t08.md#terminal)。在[桌面终端](http://127.0.0.1:8776/?view=desktop#terminal)预览「检查一级标题」，用[手机终端](http://127.0.0.1:8776/?view=mobile#terminal)批准一次，再确认启动。等待超时可查原作业。只对单份合成快照运行固定命令，不接真实服务。
+**P5 第三批待验收** [SSH 终端和项目内 Git](docs/t08.md#ssh-git)。在[桌面](http://127.0.0.1:8777/?view=desktop#terminal)或[手机视图](http://127.0.0.1:8777/?view=mobile#terminal)连接临时 OpenSSH 主机，输入 `cat notes.txt`。在[阅读研究](http://127.0.0.1:8777/?view=desktop&project=p2#projects)的具体工作区里，点「Git 变更」预览和审批本地提交。SSH 主机目录和合成 Git 仓库相互独立。
+
+```sh
+npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8777 --data-dir .local/p5-ssh-git --ssh-demo --git-lab
+```
+
+仅在普通 macOS 账户上运行临时 SSH 主机，要求系统 OpenSSH、sandbox-exec 和 Git。其他主机需[单独配置](docs/t08.md#profiles)，本轮没有连接外部主机。
+
+**P5 第二批 · 原受控作业回归入口** 见 [T08 终端作业和 Agent 调用](docs/t08.md#terminal)。在[桌面终端](http://127.0.0.1:8776/?view=desktop#terminal)预览「检查一级标题」，用[手机终端](http://127.0.0.1:8776/?view=mobile#terminal)批准一次，再确认启动。等待超时可查原作业。只对单份合成快照运行固定命令，不接真实服务。
 
 ```sh
 npm --prefix demo-v2 run build:local && python3 -m astral.local_ui --port 8776 --data-dir .local/p5-terminal --terminal-lab

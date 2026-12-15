@@ -1,0 +1,50 @@
+.git-panel {
+  max-width: 1160px;
+  width: 100%;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+.git-panel > h3 {
+  margin: 12px 0 4px;
+}
+.git-panel .file-grid {
+  margin-top: 16px;
+}
+.git-panel .git-pick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+.git-panel .git-pick input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #1c1b18;
+}
+.git-pick span {
+  flex: 1;
+  min-width: 0;
+}
+.git-panel .file-success code {
+  display: block;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.git-panel .file-row span {
+  overflow-wrap: anywhere;
+}
+.git-panel .file-diff {
+  max-height: 32vh;
+}
+.git-panel .file-catalog .primary {
+  width: 100%;
+  justify-content: center;
+  margin-top: 6px;
+}
+.git-panel .file-review h3 {
+  min-width: 0;
+}

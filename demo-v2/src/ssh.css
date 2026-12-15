@@ -1,0 +1,168 @@
+.ssh-view {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  overflow: auto;
+  container-type: inline-size;
+}
+.ssh-head,
+.ssh-head h2,
+.ssh-start small,
+.ssh-keys,
+.ssh-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ssh-head {
+  flex-wrap: wrap;
+}
+.ssh-head h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.ssh-head button {
+  margin-left: auto;
+  font-size: 12px;
+  border: 1px solid var(--border-subtle);
+  background: white;
+}
+.ssh-head span {
+  font-size: 12px;
+  color: #726343;
+  background: #f5eedf;
+  padding: 5px 9px;
+  border-radius: 16px;
+}
+.ssh-head [data-ssh='online'] {
+  background: #e4f3e8;
+  color: #226344;
+}
+.ssh-view .ssh-start {
+  width: min(410px, 100%);
+  padding: 24px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ssh-start > svg {
+  width: 34px;
+  height: 34px;
+  color: #36654f;
+}
+.ssh-start label {
+  font-size: 13px;
+}
+.ssh-start select,
+.ssh-start input {
+  display: block;
+  border: 1px solid #d8d7cd;
+  border-radius: 10px;
+  padding: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+.ssh-start p,
+.ssh-caption {
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.ssh-view small {
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+.ssh-start .primary {
+  justify-content: center;
+  padding: 12px;
+  margin: 0;
+}
+.ssh-caption {
+  color: #66675e;
+}
+.ssh-screen {
+  min-height: 200px;
+  flex: 1;
+  background: #1d211f;
+  border-radius: 14px;
+  min-width: 0;
+  padding: 12px;
+  overflow: hidden;
+}
+.ssh-screen .xterm {
+  height: 100%;
+}
+.ssh-screen .xterm-viewport {
+  border-radius: 4px;
+}
+.ssh-keys {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ssh-keys button {
+  flex: 1;
+  background: white;
+  border: 1px solid #e5e3db;
+  border-radius: 8px;
+  font:
+    12px ui-monospace,
+    monospace;
+  min-height: 34px;
+  padding: 4px;
+  white-space: nowrap;
+}
+.ssh-line {
+  border: 1px solid #dad8d0;
+  background: white;
+  border-radius: 14px;
+  padding: 6px 8px;
+}
+.ssh-line input {
+  flex: 1;
+  min-width: 0;
+  font:
+    14px/1.5 ui-monospace,
+    monospace;
+  outline: none;
+}
+.ssh-line:focus-within {
+  border-color: #70977f;
+}
+.ssh-line button {
+  padding: 8px;
+  border-radius: 10px;
+}
+.local .phone .ssh-view {
+  padding: 12px;
+  gap: 7px;
+}
+@container (max-width:440px) {
+  .ssh-head h2 {
+    font-size: 14px;
+  }
+  .ssh-head button {
+    padding-inline: 5px;
+  }
+  .ssh-keys {
+    gap: 3px;
+  }
+  .ssh-keys button {
+    font-size: 11px;
+  }
+  .ssh-screen {
+    padding: 8px;
+  }
+  .ssh-line input {
+    font-size: 16px;
+  }
+  .ssh-view .ssh-start {
+    padding: 16px;
+  }
+}

@@ -129,7 +129,9 @@ export function FilePanel({
           key={space.id + '.' + space.revision}
           space={space}
           online={online}
-          terminal={!!data.terminal}
+          other={
+            data.workspaceGit ? 'Git 提交' : data.terminal ? '终端作业' : ''
+          }
           chat={data.chat}
         />
       </div>
@@ -140,12 +142,12 @@ function Workspace({
   space,
   online,
   chat,
-  terminal,
+  other,
 }: {
   space: FileSpace
   online: boolean
   chat: string
-  terminal: boolean
+  other: string
 }) {
   const path = '/api/files/' + chat + '/' + space.id
   const { data, status, refresh } = useRead<Snapshot>(path, true)
@@ -256,8 +258,10 @@ function Workspace({
         <section className="sheet file-confirm">
           <p>
             {space.enabled
-              ? terminal
-                ? '将隐藏文件、差异和终端输出，作废所有未执行的审批。已发作业会继续，已完成的修改保留。'
+              ? other
+                ? '将隐藏文件、差异及' +
+                  other +
+                  '记录，作废所有未执行的审批。已交接的操作可能继续，已完成的修改保留。'
                 : '将隐藏文件与差异，作废所有未执行的审批。已完成的修改保留。'
               : '恢复读取此合成目录，不恢复旧审批。'}
           </p>
@@ -544,22 +548,7 @@ function Review({
           +{add}　−{del}
         </span>
       </div>
-      <div className="file-diff" aria-label="文件差异" tabIndex={0}>
-        {r.rows.map(([op, a, b, text], i) => (
-          <div key={i} data-line={op}>
-            <span>{a}</span>
-            <span>{b}</span>
-            <b>{op}</b>
-            <code>
-              {text.endsWith('\n') ? text.slice(0, -1) : text}
-              {!text.endsWith('\n') && <em> 无末尾换行</em>}
-            </code>
-          </div>
-        ))}
-        {!r.rows.length && (
-          <p>{r.mode === 'create' ? '创建空文件' : '移除空文件'}</p>
-        )}
-      </div>
+      <DiffRows rows={r.rows} mode={r.mode} />
       {(pending || approved) && (
         <p className="file-notice">
           <ShieldCheck />
@@ -639,6 +628,27 @@ function Review({
           返回文件
         </button>
       </div>
+    </div>
+  )
+}
+
+export function DiffRows(r: Pick<Change, 'rows' | 'mode'>) {
+  return (
+    <div className="file-diff" aria-label="文件差异" tabIndex={0}>
+      {r.rows.map(([op, a, b, text], i) => (
+        <div key={i} data-line={op}>
+          <span>{a}</span>
+          <span>{b}</span>
+          <b>{op}</b>
+          <code>
+            {text.endsWith('\n') ? text.slice(0, -1) : text}
+            {!text.endsWith('\n') && <em> 无末尾换行</em>}
+          </code>
+        </div>
+      ))}
+      {!r.rows.length && (
+        <p>{r.mode === 'create' ? '创建空文件' : '移除空文件'}</p>
+      )}
     </div>
   )
 }

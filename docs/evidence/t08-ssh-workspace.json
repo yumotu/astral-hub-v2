@@ -1,0 +1,34 @@
+{
+  "browser": "159.0.8154.59",
+  "viewports": [
+    "1360x860",
+    "390x844",
+    "320x740"
+  ],
+  "ssh": {
+    "server": "temporary loopback sshd",
+    "ptySessions": 2,
+    "typedInput": true,
+    "unicode": true,
+    "interrupt": true,
+    "agentDraftOnly": true,
+    "outputHiddenFromAgent": true,
+    "offlineAndReloadKeptShell": true,
+    "exit": 7,
+    "activeAfterClose": 0
+  },
+  "workspaceGit": {
+    "insideProject": true,
+    "agentProposed": true,
+    "manualApproval": true,
+    "replyLost": true,
+    "firstCommittedFiles": 1,
+    "remainingFiles": 1,
+    "staleApproval": "conflict",
+    "newCommits": 2,
+    "otherBranchUnchanged": true,
+    "windowsChanges": 2
+  },
+  "externalRequests": 0,
+  "pageErrors": 0
+}

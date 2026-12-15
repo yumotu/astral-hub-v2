@@ -1,8 +1,15 @@
+import { WorkspaceGit } from './WorkspaceGit'
 import { layoutKey } from './TaskTabs'
 import { Members } from './Collaboration'
 import { taskIndex, Pager } from './TaskIndex'
 import { useState } from 'react'
-import { ArrowUp, Columns2, FolderOpen, MessageSquarePlus } from 'lucide-react'
+import {
+  GitBranch,
+  ArrowUp,
+  Columns2,
+  FolderOpen,
+  MessageSquarePlus,
+} from 'lucide-react'
 import { id, type Command, type State } from './localApi'
 
 type Props = {
@@ -39,6 +46,10 @@ export function ProjectBoard({
     const saved = initialProject || localStorage.getItem(slot)
     return saved && Object.keys(scopes).includes(saved) ? saved : 'p1'
   })
+  const [repo, inspect] = useState('')
+  const worktree =
+    data.workspaceGit &&
+    data.fileSpaces?.find((s) => s.id === repo && s.project === scope)
   const [split, setSplit] = useState(
     () => !mobile && localStorage.getItem(slot + '.split') === 'yes',
   )
@@ -71,6 +82,7 @@ export function ProjectBoard({
     preview.action === 'board_move' &&
     (!current || current.revision !== preview.revision)
   function switchTo(next: string, key = '') {
+    inspect('')
     choose('p2')
     setScope(next)
     localStorage.setItem(slot, next)
@@ -123,6 +135,19 @@ export function ProjectBoard({
     )
   }
   const full = JSON.stringify(entries).length > 4000
+  if (worktree)
+    return (
+      <div className="scroll board" key={repo}>
+        <small>工作台 / 项目与对话 / {scopes[scope]}</small>
+        <WorkspaceGit
+          key={repo + '.' + worktree.revision}
+          space={worktree}
+          data={data}
+          online={online}
+          close={() => inspect('')}
+        />
+      </div>
+    )
   return (
     <div className="scroll board">
       <div className="board-head">
@@ -176,36 +201,53 @@ export function ProjectBoard({
               {folders.length === 0 ? (
                 <p>未关联目录，可直接开始对话。</p>
               ) : (
-                folders.map((f) => (
-                  <div className="binding" key={f.device + ':' + f.workspace}>
-                    <strong>{f.folder}</strong>
-                    <small>
-                      {f.device} / {f.workspace} · {f.repo} / {f.branch}
-                    </small>
-                    {openFiles && (
-                      <button
-                        disabled={busy || !!preview}
-                        onClick={() =>
-                          openFiles(f.device.toLowerCase() + '_' + f.workspace)
-                        }
-                      >
-                        查看文件
-                      </button>
-                    )}
-                    {openTerminal && (
-                      <button
-                        disabled={busy || !!preview}
-                        onClick={() =>
-                          openTerminal(
-                            f.device.toLowerCase() + '_' + f.workspace,
-                          )
-                        }
-                      >
-                        终端作业
-                      </button>
-                    )}
-                  </div>
-                ))
+                folders.map((f) => {
+                  const binding = data.fileSpaces?.find(
+                    (s) =>
+                      s.project === scope &&
+                      s.device === f.device &&
+                      s.workspace === f.workspace &&
+                      s.repo === f.repo &&
+                      s.branch === f.branch &&
+                      s.folder === f.folder,
+                  )
+                  return (
+                    <div className="binding" key={f.device + ':' + f.workspace}>
+                      <strong>{f.folder}</strong>
+                      <small>
+                        {f.device} / {f.workspace} · {f.repo} / {f.branch}
+                      </small>
+                      {openFiles && binding && (
+                        <button
+                          disabled={busy || !!preview}
+                          onClick={() => openFiles(binding.id)}
+                        >
+                          查看文件
+                        </button>
+                      )}
+                      {data.workspaceGit && binding && (
+                        <button
+                          disabled={busy || !!preview}
+                          aria-label={
+                            'Git 变更 · ' + f.device + ' / ' + f.workspace
+                          }
+                          onClick={() => inspect(binding.id)}
+                        >
+                          <GitBranch />
+                          Git 变更
+                        </button>
+                      )}
+                      {openTerminal && binding && (
+                        <button
+                          disabled={busy || !!preview}
+                          onClick={() => openTerminal(binding.id)}
+                        >
+                          终端作业
+                        </button>
+                      )}
+                    </div>
+                  )
+                })
               )}
               {!!tasks.length && (
                 <small>

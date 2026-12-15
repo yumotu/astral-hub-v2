@@ -28,7 +28,7 @@ export function useEdgeSwipe({
     if (
       e.touches.length !== 1 ||
       (e.target as Element).closest(
-        'button,input,textarea,select,pre,[contenteditable]',
+        'button,input,textarea,select,pre,.xterm,[contenteditable]',
       )
     )
       return

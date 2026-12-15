@@ -615,7 +615,7 @@ function Owner() {
       <small>
         合成 A · user-a
         <br />
-        模型与设备均为仿真
+        {data?.ssh ? 'SSH 为真实连接' : '模型与设备均为仿真'}
       </small>
     </nav>
   )
@@ -643,7 +643,9 @@ function Owner() {
               : 'connecting'
           }
         />
-        <small>仅本机 · 合成模型与设备</small>
+        <small>
+          {data?.ssh ? '本机工作台 · OpenSSH' : '仅本机 · 合成模型与设备'}
+        </small>
       </div>
       {(!online || error || pending.length > 0) && (
         <div role="status" className="local-alert">
