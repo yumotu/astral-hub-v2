@@ -2,20 +2,22 @@
 
 [合成样例](../fixtures/scenarios.json) 定义验收输入及预期。用相同场景编号串联每次 Demo、契约测试、真机与正式候选结果。
 
-## T05 · Codex 原生会话续接 · 2026-12-15 · 进行中
+## T05 · Codex 原生会话续接 · 2026-12-15 · 第二批待验收
 
 授权基线 `114fb44731a3c6ada895c4cacce998eb703304c1`。首批仅限独立测试目录与专用合成会话，不连接真实服务。
 
-在 macOS 26.5 arm64、Codex CLI 0.172.0 上复跑[原生往返](t05.md)，[样本记录](evidence/t05-codex-macos.json)保留合成 ID 和原始时间。另有 82 项 Python 测试通过，其中 [6 项探针判定测试](../tests/test_codex_resume.py)不启动 CLI。模型使用本机固定回复。T06 未启动。
+在 macOS 26.5 arm64、Codex CLI 0.172.0 上复跑[原生往返](t05.md)，[首批样本](evidence/t05-codex-macos.json)保留合成 ID 和原始时间。
+
+第二批基线 `3302b61d6bd18a1221376c282a7938c50e2699df`。六个场景连续三轮结果一致，18 个主会话各配独立同名对照。见[一轮完整结果](evidence/t05-controls-macos.json)和[复跑步骤](t05.md)。另有 90 项 Python 测试通过，含[首批 6 项](../tests/test_codex_resume.py)与[第二批 8 项](../tests/test_codex_controls.py)探针判定测试。单测不启动 CLI。模型均为本机固定回复，未接真实账号和服务，T06 未启动。
 
 ### P3 仿真证据
 
 |编号|实测结果|
 |---|---|
-|S10|本机部分通过。CLI 创建后由 app-server 按原生 ID 续写，重启回查，再由 CLI 续写。主会话三轮、同名对照一轮，逐页核对顺序与历史上下文。未验 Android、桌面界面和工作台追溯。见 docs/t05.md|
-|S11|本机只读探针在发送前拦截写入、打断与审批意图，未增加消息。原生权限协商、实际打断和审批、交接副本未验。见 tools/codex_fixture.py|
-|S12|未验设备离线、重连和过期快照。仅模拟调用方未获发送回执，在进程重启后按 clientId 查回唯一原消息，未重发。见 tools/probe_codex_resume.py|
-|B05|本机进程竞争部分通过。app-server 持有写入权时，第二个 CLI 明确拒绝写入，历史未变。释放后原会话可继续。未验手机竞争或原生版本切换。见 docs/t05.md|
+|S10|本机部分通过。CLI 与 app-server 往返保留原 ID 和同名对照。原生命令审批取消后零写入，单次允许追加一次。重启后可续写。Android、桌面界面和工作台追溯未验。见 docs/t05.md|
+|S11|原生策略从 untrusted 切到 never，探针降为只读。历史可查，发送、打断、复用旧审批与恢复写入均在本地拦截。未知版本仅做单测。交接副本未验。见 tools/probe_codex_controls.py|
+|S12|生成中和待审批时打断均为 interrupted。待审批强退无写入，写入后强退的轮次中断、命令完成，核对后仅追加新操作。首批丢回执按 clientId 查回。未验设备离线、重连和过期快照。见 docs/evidence/t05-controls-macos.json|
+|B05|本机进程竞争部分通过。第二个 CLI 被拒，释放写入权后可继续。变更审批策略后没有额外写入。未验手机竞争或真实版本切换。见 docs/t05.md|
 
 ## T04 · 记忆与单专家运行 · 2026-12-15 · 本地仿真验收通过
 

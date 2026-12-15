@@ -1,0 +1,104 @@
+{
+  "system": "26.5",
+  "arch": "arm64",
+  "cli": "codex-cli 0.172.0",
+  "model": "local scripted responses",
+  "cases": [
+    {
+      "case": "stream-interrupt",
+      "thread": "01a27744-41f2-7191-a912-f71bccd96472",
+      "turn": "01a27744-42e7-7570-912a-9f24507cff4b",
+      "status_after_restart": "interrupted",
+      "command_after_restart": null,
+      "writes": 0,
+      "native_process_exit": 0,
+      "approval_policy": [
+        "untrusted",
+        "never"
+      ],
+      "recovery_turn": "01a27744-435d-7c43-8a5e-c35846d04673",
+      "control_unchanged": true,
+      "read_only_after_policy_change": true
+    },
+    {
+      "case": "pending-interrupt",
+      "thread": "01a27744-463f-71d2-a304-adb0bd7f477d",
+      "turn": "01a27744-4775-7c41-b1ca-183c8ee3fea5",
+      "status_after_restart": "interrupted",
+      "command_after_restart": null,
+      "writes": 0,
+      "native_process_exit": 0,
+      "approval_policy": [
+        "untrusted",
+        "never"
+      ],
+      "recovery_turn": "01a27744-47f1-79b0-9780-3ad897493a3d",
+      "control_unchanged": true,
+      "read_only_after_policy_change": true
+    },
+    {
+      "case": "cancel",
+      "thread": "01a27744-4abc-75b1-9474-82f2a6668203",
+      "turn": "01a27744-4bbc-75e3-9f49-2ba068be26fb",
+      "status_after_restart": "interrupted",
+      "command_after_restart": null,
+      "writes": 0,
+      "native_process_exit": 0,
+      "approval_policy": [
+        "untrusted",
+        "never"
+      ],
+      "recovery_turn": "01a27744-4c3b-7fa2-8671-9be4bb737f6a",
+      "control_unchanged": true,
+      "read_only_after_policy_change": true
+    },
+    {
+      "case": "accept",
+      "thread": "01a27744-4f18-7cf1-938e-fd255d8415a6",
+      "turn": "01a27744-500b-7f43-aef4-dd68d331415a",
+      "status_after_restart": "completed",
+      "command_after_restart": "completed",
+      "writes": 1,
+      "native_process_exit": 0,
+      "approval_policy": [
+        "untrusted",
+        "never"
+      ],
+      "recovery_turn": "01a27744-50a8-7de3-8b4d-10799e68c3f3",
+      "control_unchanged": true,
+      "read_only_after_policy_change": true
+    },
+    {
+      "case": "kill-pending",
+      "thread": "01a27744-5387-71b2-906c-634229d3cc5a",
+      "turn": "01a27744-547a-78d0-8936-edf58cada964",
+      "status_after_restart": "interrupted",
+      "command_after_restart": null,
+      "writes": 0,
+      "native_process_exit": -9,
+      "approval_policy": [
+        "untrusted",
+        "never"
+      ],
+      "recovery_turn": "01a27744-54f5-76b0-92eb-ad3af4b66746",
+      "control_unchanged": true,
+      "read_only_after_policy_change": true
+    },
+    {
+      "case": "kill-written",
+      "thread": "01a27744-57ca-7980-803e-6f7e1074fdb8",
+      "turn": "01a27744-591e-7fd2-b6ba-d634ce1a9c68",
+      "status_after_restart": "interrupted",
+      "command_after_restart": "completed",
+      "writes": 1,
+      "native_process_exit": -9,
+      "approval_policy": [
+        "untrusted",
+        "never"
+      ],
+      "recovery_turn": "01a27744-59b4-7911-9a75-c3b80d4a1fd7",
+      "control_unchanged": true,
+      "read_only_after_policy_change": true
+    }
+  ]
+}

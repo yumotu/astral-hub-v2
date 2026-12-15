@@ -49,6 +49,8 @@ class Responses(BaseHTTPRequestHandler):
                         text = part["text"]
                         if item["role"] == "user" and text.startswith("<environment_context>"):
                             continue
+                        if item["role"] == "user" and text.startswith("<turn_aborted>\n"):
+                            text = "<turn_aborted>"
                         messages.append((item["role"], text))
             expected, answer = srv.script.get_nowait()
             if messages != expected or body["model"] != "astral-fixture":
@@ -61,14 +63,32 @@ class Responses(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        message = {
-            "type": "message",
-            "role": "assistant",
-            "id": "msg_" + answer,
-            "status": "completed",
-            "content": [{"type": "output_text", "text": answer, "annotations": []}],
-        }
-        response = {"id": "resp_" + answer}
+        # An open stream gives the native client a deterministic interruption
+        # point. No result or completion is sent before the client disconnects.
+        if isinstance(answer, threading.Event):
+            self.event({"type": "response.created", "response": {"id": "resp_held"}})
+            answer.set()
+            self.connection.settimeout(15)
+            try:
+                if self.rfile.read(1):
+                    srv.invalid.set()
+            except ConnectionResetError:
+                pass
+            except OSError:
+                srv.invalid.set()
+            return
+        message = (
+            answer
+            if isinstance(answer, dict)
+            else {
+                "type": "message",
+                "role": "assistant",
+                "id": "msg_" + answer,
+                "status": "completed",
+                "content": [{"type": "output_text", "text": answer, "annotations": []}],
+            }
+        )
+        response = {"id": "resp_" + message["id"]}
         for event in (
             {"type": "response.created", "response": response},
             {"type": "response.output_item.done", "output_index": 0, "item": message},
@@ -77,9 +97,10 @@ class Responses(BaseHTTPRequestHandler):
                 "response": dict(**response, status="completed", output=[message]),
             },
         ):
-            self.wfile.write(
-                ("event: " + event["type"] + "\ndata: " + json.dumps(event) + "\n\n").encode()
-            )
+            self.event(event)
+
+    def event(self, event):
+        self.wfile.write(("event: " + event["type"] + "\ndata: " + json.dumps(event) + "\n\n").encode())
 
 
 class Sandbox:
@@ -163,7 +184,12 @@ enabled = false
 
     def expect(self, history, prompt, answer):
         require(self.server.script.empty(), "Previous scripted request was not observed")
-        messages = [(role, text) for pair in history for role, text in zip(("user", "assistant"), pair)]
+        messages = [
+            (role, text)
+            for pair in history
+            for role, text in zip(("user", "assistant"), pair)
+            if text is not None
+        ]
         self.server.script.put((messages + [("user", prompt)], answer))
 
     def verified(self):
@@ -211,12 +237,13 @@ def authorize(method, params, primary, control, writable):
 
 
 class AppServer:
-    """One stdio connection. Never respond to server-side tool or approval requests."""
+    """One stdio connection. Reject unsolicited server requests by default."""
 
     def __init__(self, proc, primary, control, writable):
         self.proc = proc
         self.scope = (primary, control, writable)
         self.sequence = 0
+        self.expected_exit = 0
         self.inbox = queue.Queue()
 
         def drain():
@@ -235,7 +262,7 @@ class AppServer:
         threading.Thread(target=drain, daemon=True).start()
         threading.Thread(target=read, daemon=True).start()
 
-    def wait(self, match):
+    def wait(self, match, *, request=None):
         deadline = time.monotonic() + 15
         while True:
             remaining = deadline - time.monotonic()
@@ -245,17 +272,21 @@ class AppServer:
             except queue.Empty:
                 raise ProbeError("Codex sent no matching receipt") from None
             require(packet is not None and "error" not in packet, "Codex closed or rejected request")
-            require(
-                not ("id" in packet and "method" in packet), "Unexpected native approval or tool request"
-            )
+            if "id" in packet and "method" in packet:
+                require(
+                    request is not None and packet["method"] == request and match(packet),
+                    "Unexpected native approval or tool request",
+                )
+                return packet
             if match(packet):
                 return packet
 
     def notify(self, method, params, **extra):
         authorize(method, params, *self.scope)
-        self.proc.stdin.write(
-            json.dumps(dict(jsonrpc="2.0", method=method, params=params, **extra)) + "\n"
-        )
+        self._send(method=method, params=params, **extra)
+
+    def _send(self, **message):
+        self.proc.stdin.write(json.dumps(dict(jsonrpc="2.0", **message)) + "\n")
         self.proc.stdin.flush()
 
     def call(self, method, **params):
@@ -265,13 +296,14 @@ class AppServer:
 
 
 @contextmanager
-def app_server(lab, primary, control, *, writable=False):
+def app_server(lab, primary, control, *, writable=False, client_type=AppServer):
     with lab.process("app-server", "--stdio") as proc:
-        client = AppServer(proc, primary, control, writable)
+        client = client_type(proc, primary, control, writable)
         result = client.call(
             "initialize", clientInfo={"name": "astral_t05", "title": "Astral", "version": "1"}
         )
         require(Path(result["codexHome"]).resolve() == lab.home, "Unexpected Codex home")
+        client.user_agent = result["userAgent"]
         client.notify("initialized", {})
         yield client
-    require(proc.returncode == 0, "Codex app-server exited abnormally")
+    require(proc.returncode == client.expected_exit, "Codex app-server exited abnormally")
