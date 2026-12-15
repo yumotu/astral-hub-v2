@@ -1,3 +1,5 @@
+import { PageAgent } from './PageAgent'
+import { Guest, Native } from './Collaboration'
 import { useState, useRef, useLayoutEffect, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -42,7 +44,10 @@ function Recipient({ share }: { share: string }) {
   )
   return (
     <main className="viewer sheet">
-      <small>星屿 · 合成 B · 单项分享</small>
+      <div className="between">
+        <small>星屿 · 合成 B · 单项分享</small>
+        {data && <PageAgent scope={share} />}
+      </div>
       {data ? (
         <>
           <h2>{data.title}</h2>
@@ -470,19 +475,20 @@ function Owner() {
   useLayoutEffect(() => {
     choose({ expert: 'e1', project: 'p1' })
     select('')
-    chooseWork('')
   }, [data?.chat])
   const [page, go] = useState<Page>(
-    ['#projects', '#work', '#tasks'].includes(location.hash)
+    ['#projects', '#work', '#tasks', '#shares'].includes(location.hash)
       ? 'work'
-      : mobile || location.hash === '#chat'
-        ? 'pa'
-        : 'work',
+      : location.hash === '#experts'
+        ? 'experts'
+        : mobile || location.hash === '#chat'
+          ? 'pa'
+          : 'work',
   )
   const [side, open] = useState('')
   const [pinned, pin] = useState(!mobile && innerWidth > 760)
   const [selected, select] = useState('')
-  const [workTask, chooseWork] = useState('')
+  const [workTask, chooseWork] = useState<{ chat: string; task: string }>()
   const [notice, tab] = useState(true)
   const base = useRef<HTMLDivElement>(null)
   const drawer = useRef<HTMLDivElement>(null)
@@ -529,6 +535,8 @@ function Owner() {
   const online = status === '已连接'
   const ctx = data && { data, send, online }
   function navigate(p: Page) {
+    if (p !== 'work' && data?.collaboration)
+      history.replaceState(null, '', p === 'pa' ? '#chat' : '#experts')
     go(p)
     open('')
   }
@@ -623,6 +631,7 @@ function Owner() {
             桌面
           </a>
         </div>
+        <PageAgent scope={data?.chat || 'connecting'} />
         <small>仅本机 · 合成模型与设备</small>
       </div>
       {(!online || error || pending.length > 0) && (
@@ -702,8 +711,10 @@ function Owner() {
                     manage={manage}
                     appsCurrent={appsCurrent}
                     mobile={mobile}
-                    selected={workTask}
-                    select={chooseWork}
+                    selected={
+                      workTask?.chat === ctx.data.chat ? workTask.task : ''
+                    }
+                    select={(task) => chooseWork({ chat: ctx.data.chat, task })}
                     back={back}
                   />
                 )}
@@ -778,5 +789,13 @@ function Owner() {
   )
 }
 createRoot(document.getElementById('root')!).render(
-  query.has('share') ? <Recipient share={query.get('share')!} /> : <Owner />,
+  query.has('member') ? (
+    <Guest invite={query.get('member')!} />
+  ) : query.has('native') ? (
+    <Native session={query.get('native')!} />
+  ) : query.has('share') ? (
+    <Recipient share={query.get('share')!} />
+  ) : (
+    <Owner />
+  ),
 )

@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import collab
 from .apps import PackageError
 from .local import Local, IntentConflict
 
@@ -43,9 +44,10 @@ class Handler(BaseHTTPRequestHandler):
             raise PermissionError
         path = urlsplit(self.path).path
         app = self.server.app
+        guest = re.fullmatch("/api/member/([a-f0-9]{32})", path)
         if self.command == "POST":
             if (self.headers.get("Origin") != "http://" + host
-                    or self.headers.get_content_type() != "application/json" or path != "/api/action"):
+                    or self.headers.get_content_type() != "application/json" or (not guest and path != "/api/action")):
                 raise PermissionError
             chat = self.headers.get("X-Astral-Chat")
             if chat is not None and chat != app.chat.chat_id:
@@ -54,9 +56,17 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 32768:
                 raise ValueError
             cmd = json.loads(self.rfile.read(size).decode())
-            if isinstance(cmd, dict) and str(cmd.get("action")).startswith("app_") and not chat:
+            action = str(cmd.get("action")) if isinstance(cmd, dict) else ""
+            if guest:
+                if action not in collab.GUEST or cmd.get("invite") != guest[1]:
+                    raise PermissionError
+            elif action in collab.GUEST or (action.startswith(("app_", "member_", "native_")) and not chat):
                 raise PermissionError
             return self.respond(app.command(cmd))
+        if guest:
+            return self.respond(app.member(guest[1]))
+        if re.fullmatch("/api/native/[a-zA-Z0-9_-]{1,64}", path):
+            return self.respond(app.lookup(path.split("/")[-1]))
         if path == "/api/state":
             return self.respond(app.state())
         if re.fullmatch("/api/inbox/[a-f0-9]{32}", path):

@@ -408,3 +408,95 @@
   display: block;
   margin: 5px 0 8px;
 }
+
+.members.sheet {
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  background: var(--bg-paper);
+}
+.members summary,
+.task-switcher,
+.task-strip,
+.task-tab,
+.trace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.members summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.members summary small {
+  margin-left: auto;
+}
+.members[open] summary {
+  margin-bottom: 12px;
+}
+.members p,
+.collab-view p {
+  margin: 9px 0;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.collab-view {
+  margin: 5vh auto;
+  max-width: min(610px, 95vw);
+}
+.discussion textarea,
+.collab-view input {
+  background: white;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 10px 12px;
+  width: 100%;
+  display: block;
+  margin: 10px 0;
+}
+.collab-result {
+  padding: 14px 0;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 10px;
+}
+.trace {
+  flex-wrap: wrap;
+  margin: 10px 0;
+  gap: 2px;
+}
+.task-switcher {
+  padding: 5px 14px;
+  background: var(--bg-paper);
+  border-block: 1px solid var(--border-subtle);
+}
+.task-switcher small {
+  white-space: nowrap;
+}
+.task-strip {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.task-tab {
+  gap: 0;
+  background: white;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.task-tab button,
+.task-switcher > button {
+  padding: 5px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  border-radius: 10px;
+}
+.task-tab button[aria-pressed='true'] {
+  background: #e1eae4;
+  color: #22523b;
+  font-weight: 600;
+}
+.task-tab svg {
+  width: 13px;
+  height: 13px;
+}

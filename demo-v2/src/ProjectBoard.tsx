@@ -1,3 +1,5 @@
+import { layoutKey } from './TaskTabs'
+import { Members } from './Collaboration'
 import { taskIndex, Pager } from './TaskIndex'
 import { useState } from 'react'
 import { ArrowUp, Columns2, FolderOpen, MessageSquarePlus } from 'lucide-react'
@@ -20,7 +22,9 @@ export function ProjectBoard({
   manage,
   openTask,
 }: Props) {
-  const slot = 'board.' + data.chat + (mobile ? '.phone' : '.desktop')
+  const slot = new URLSearchParams(location.search).has('window')
+    ? layoutKey(data.chat, mobile) + '.board'
+    : 'board.' + data.chat + (mobile ? '.phone' : '.desktop')
   const scopes: Record<string, string> = {
     p1: data.projects.p1.name,
     p2: data.projects.p2.name,
@@ -34,7 +38,12 @@ export function ProjectBoard({
   const [split, setSplit] = useState(
     () => !mobile && localStorage.getItem(slot + '.split') === 'yes',
   )
-  const [selected, select] = useState('')
+  const [selected, select] = useState(() => {
+    const saved = localStorage.getItem(slot + '.thread')
+    return data.board.some((t) => t.id === saved && t.project === scope)
+      ? saved!
+      : ''
+  })
   const [draft, write] = useState('')
   const [temporary, keep] = useState<string[]>([])
   const [target, choose] = useState('p2')
@@ -61,6 +70,7 @@ export function ProjectBoard({
     choose('p2')
     setScope(next)
     localStorage.setItem(slot, next)
+    localStorage.setItem(slot + '.thread', next === 'temp' ? '' : key)
     select(key)
     find('')
     show(undefined)
@@ -142,6 +152,15 @@ export function ProjectBoard({
           </button>
         ))}
       </div>
+      {data.collaboration?.projects[scope] && (
+        <Members
+          key={scope}
+          data={data}
+          project={scope}
+          online={online}
+          manage={manage}
+        />
+      )}
       <div className={split ? 'board-grid divided' : 'board-grid'}>
         <div>
           {folders && (

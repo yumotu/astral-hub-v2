@@ -149,6 +149,7 @@ export type TileCatalog = {
   defaults: TileId[]
 }
 export type State = {
+  collaboration?: import('./Collaboration').Collaboration
   tileCatalog?: TileCatalog
   chat: string
   taskIndex: {
@@ -231,7 +232,7 @@ export async function api<T>(
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'X-Astral-Chat': chat!,
+              ...(chat ? { 'X-Astral-Chat': chat } : {}),
             },
             body: JSON.stringify(command),
           }
@@ -305,7 +306,12 @@ export function useRead<T>(path: string, recipient = false) {
       if (suspended.current && !document.hidden) visible()
     }
     function revoked(e: MessageEvent) {
-      if (recipient && path === '/api/inbox/' + e.data) {
+      if (
+        recipient &&
+        (path === '/api/inbox/' + e.data ||
+          (e.data?.kind === 'member' &&
+            path === '/api/member/' + e.data.invite))
+      ) {
         clear()
         closed.current = true
         report('分享不可用')
@@ -532,6 +538,12 @@ export function useOwner() {
         c,
         data.chat,
       )
+      if (c.action.startsWith('member_') || c.action === 'native_copy') {
+        if (c.action === 'member_revoke')
+          channel?.postMessage({ kind: 'member', invite: c.invite })
+        await refresh()
+        return reply.target
+      }
       if (c.action.startsWith('app_')) {
         // Hide stale projections in this window and peers before the next snapshot.
         const revision = reply.revision ?? Number(c.revision)
@@ -560,6 +572,18 @@ export function useOwner() {
       return reply.target
     } catch (e) {
       const latest = await refresh()
+      if (
+        !(e instanceof Refused) &&
+        latest?.chat === data.chat &&
+        (c.action.startsWith('member_') || c.action === 'native_copy')
+      ) {
+        const target = latest.collaboration?.receipts[c.op]
+        if (target) {
+          if (c.action === 'member_revoke')
+            channel?.postMessage({ kind: 'member', invite: target })
+          return target
+        }
+      }
       if (
         c.action.startsWith('app_') &&
         !(e instanceof Refused) &&

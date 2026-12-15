@@ -1,0 +1,86 @@
+button.agent-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 22px;
+  white-space: nowrap;
+  min-height: 32px;
+  font-size: 12px;
+  padding: 5px 10px;
+  background: #fff;
+  border: 1px solid #e6e4dc;
+  cursor: pointer;
+}
+button.agent-toggle[aria-pressed='true'] {
+  background: #e2eee6;
+  color: #1b5941;
+}
+.agent-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+dialog.agent-dialog {
+  background: #faf9f5;
+  color: #292720;
+  width: min(92vw, 440px);
+  max-height: 85dvh;
+  padding: 22px;
+  border-radius: 22px;
+  border: 1px solid #e7e6de;
+  overflow: auto;
+  margin: auto;
+  font: 14px/1.6 system-ui;
+}
+.agent-dialog::backdrop {
+  background: #24231f45;
+}
+.agent-dialog h2 {
+  font-weight: 650;
+  font-size: 19px;
+  margin: 10px 0;
+}
+.agent-dialog p,
+.agent-dialog pre {
+  margin: 12px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-dialog small {
+  color: #6e6b64;
+  display: block;
+  margin-bottom: 10px;
+}
+.agent-dialog textarea,
+.agent-dialog select {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #dfddd4;
+  margin-bottom: 12px;
+  background: white;
+  border-radius: 12px;
+}
+.agent-dialog button {
+  border: 1px solid #dfddd4;
+  padding: 7px 10px;
+  border-radius: 20px;
+  background: white;
+  cursor: pointer;
+  margin: 4px 5px 0 0;
+  font-size: 13px;
+}
+.agent-dialog button.primary {
+  background: #292720;
+  color: white;
+}
+@media (max-width: 600px) {
+  .local > .bar > small {
+    display: none;
+  }
+  .desk button.agent-toggle {
+    padding: 5px;
+  }
+  .desk button.agent-toggle svg {
+    display: none;
+  }
+}

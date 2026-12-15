@@ -1,3 +1,4 @@
+import { PageAgent } from './PageAgent'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -338,7 +339,7 @@ function Workbench({ device }: { device: Device }) {
             桌面
           </a>
         </nav>
-        <span className="lab">本机仿真 · 合成 A</span>
+        <PageAgent scope={role + device} />
       </header>
       <div className="layout">
         <aside>

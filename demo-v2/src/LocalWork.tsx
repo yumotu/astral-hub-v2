@@ -1,3 +1,5 @@
+import { TaskTabs, restoreTask } from './TaskTabs'
+import { Trace } from './Collaboration'
 import { TileBoard } from './TileBoard'
 import type { OpenTile } from './TileContent'
 import {
@@ -65,7 +67,17 @@ export function Sources({ data, keys }: { data: State; keys: string[] }) {
     </div>
   )
 }
-function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
+function Detail({
+  ctx,
+  t,
+  back,
+  manage,
+}: {
+  manage?: (c: Command) => Promise<string | undefined>
+  ctx: Context
+  t: Task
+  back: () => void
+}) {
   const { data, send, online } = ctx
   const [prompt, ask] = useState<{
     title: string
@@ -183,6 +195,7 @@ function Detail({ ctx, t, back }: { ctx: Context; t: Task; back: () => void }) {
         )
       )}
       {t.detail && <p>{t.detail}</p>}
+      <Trace task={t} data={data} online={online} manage={manage} />
       {t.artifact ? (
         <>
           <div className="paper">
@@ -351,7 +364,7 @@ export function Work({
   const catalog = manage && ctx.data.tileCatalog
   const [board, display] = useState(!!manage && location.hash === '#projects')
   const [overview, home] = useState(
-    !!catalog && !board && location.hash !== '#tasks',
+    !!catalog && !board && !['#tasks', '#shares'].includes(location.hash),
   )
   const [project, launch] = useState('')
   const [jump, point] = useState<'usage' | 'detail'>()
@@ -386,7 +399,40 @@ export function Work({
     }
     point(undefined)
   }, [jump])
-  const [sharing, filter] = useState(false)
+  const [sharing, filter] = useState(!!manage && location.hash === '#shares')
+  const [restored] = useState(() =>
+    manage && ctx.data.collaboration && !overview && !board
+      ? restoreTask(ctx.data, !!mobile)
+      : '',
+  )
+  useLayoutEffect(() => {
+    if (!manage || !ctx.data.collaboration || selected || overview || board)
+      return
+    const task = restored
+    if (
+      task &&
+      (!sharing || ctx.data.tasks.find((t) => t.task_id === task)?.artifact)
+    ) {
+      select(task)
+      if (location.search.includes('task=')) point('detail')
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!manage || !ctx.data.collaboration) return
+    const hash = overview
+      ? '#work'
+      : board
+        ? '#projects'
+        : sharing
+          ? '#shares'
+          : '#tasks'
+    const url = new URL(location.href)
+    if (url.searchParams.has('task') && !url.searchParams.has('window'))
+      url.searchParams.delete('task')
+    if (url.searchParams.has('window')) url.searchParams.set('restore', '1')
+    url.hash = hash
+    if (url.href !== location.href) history.replaceState(null, '', url)
+  }, [board, overview, sharing, !!manage, !!ctx.data.collaboration])
   const [filters, setFilters] = useState(emptyFilters)
   const index = taskIndex(
     ctx.data,
@@ -457,6 +503,18 @@ export function Work({
             分享与撤销
           </button>
         </div>
+      )}
+      {manage && ctx.data.collaboration && !overview && !board && !sharing && (
+        <TaskTabs
+          data={ctx.data}
+          mobile={!!mobile}
+          current={t?.task_id || ''}
+          activate={(key) => {
+            setFilters(emptyFilters)
+            select(key)
+            point('detail')
+          }}
+        />
       )}
       {overview ? null : board && manage ? (
         <ProjectBoard
@@ -560,6 +618,7 @@ export function Work({
                   <Detail
                     key={t.task_id}
                     ctx={ctx}
+                    manage={manage}
                     t={t}
                     back={() => back(t.task_id)}
                   />

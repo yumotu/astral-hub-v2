@@ -93,6 +93,7 @@ function Sheet({
     >
       <div className="between">
         <small>{title} · 本机仿真</small>
+        <span data-agent-slot="" />
         <button aria-label="关闭详情" onClick={close}>
           <X />
         </button>

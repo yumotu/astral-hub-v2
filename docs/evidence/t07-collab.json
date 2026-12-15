@@ -1,0 +1,63 @@
+{
+    "browser": "159.0.8154.59",
+    "viewports": [
+        "1360x860",
+        "390x844"
+    ],
+    "granted": 2,
+    "afterRevoke": 403,
+    "independentShare": true,
+    "originalCalls": [
+        1,
+        1,
+        1
+    ],
+    "agentActions": [
+        "set",
+        "activate",
+        "activate",
+        "activate",
+        "activate",
+        "activate",
+        "activate",
+        "activate",
+        "set",
+        "activate",
+        "activate",
+        "activate",
+        "set",
+        "activate",
+        "activate",
+        "activate",
+        "check",
+        "activate",
+        "set",
+        "set",
+        "choose",
+        "activate",
+        "activate"
+    ],
+    "agentCases": [
+        "no-grant",
+        "cancelled",
+        "duplicate",
+        "stale",
+        "grant-renewal",
+        "modal-scope",
+        "project-comment",
+        "split",
+        "move-tile",
+        "mail-draft",
+        "PA-message",
+        "expert-checkbox",
+        "calendar-create"
+    ],
+    "restored": [
+        "desktop-task",
+        "mobile-task",
+        "window-active-tab"
+    ],
+    "lateGuestResponseHidden": true,
+    "externalRequests": 0,
+    "pageErrors": 0
+}
