@@ -68,7 +68,7 @@ def build():
     date = re.search(r"^\d{4}-\d\d-\d\d", intro, re.M).group()
     acceptance = (DOCS / "acceptance.md").read_text(encoding="utf-8")
     proof = {}
-    for phase in ("P2", "P3"):
+    for phase in ("P2", "P3", "P4"):
         heading = f"### {phase} 仿真证据"
         require(acceptance.count(heading) == 1, f"缺少或重复的证据表 {phase}")
         section = acceptance.split(heading, 1)[1].split("\n#", 1)[0]

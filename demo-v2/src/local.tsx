@@ -452,7 +452,11 @@ function Owner() {
     chooseWork('')
   }, [data?.chat])
   const [page, go] = useState<Page>(
-    mobile || location.hash === '#chat' ? 'pa' : 'work',
+    location.hash === '#projects'
+      ? 'work'
+      : mobile || location.hash === '#chat'
+        ? 'pa'
+        : 'work',
   )
   const [side, open] = useState('')
   const [pinned, pin] = useState(!mobile && innerWidth > 760)
@@ -671,6 +675,8 @@ function Owner() {
                 {page === 'work' && (
                   <Work
                     ctx={ctx}
+                    manage={manage}
+                    mobile={mobile}
                     selected={workTask}
                     select={chooseWork}
                     back={back}

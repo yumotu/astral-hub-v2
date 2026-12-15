@@ -213,3 +213,93 @@
 .local .mentions button:hover {
   background: var(--bg-paper);
 }
+.local .board {
+  background: #f8f7f4;
+  container-type: inline-size;
+}
+.board-head,
+.board-switch,
+.board-chat form,
+.board-transfer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.board-head {
+  justify-content: space-between;
+}
+.board-switch {
+  margin: 6px 0 18px;
+}
+.board-switch button {
+  font-size: 13px;
+  padding: 8px 11px;
+  border-radius: 12px;
+}
+.board-switch [aria-pressed='true'],
+.board-preview {
+  background: #eae8e1;
+  font-weight: 500;
+}
+.board-grid {
+  max-width: 760px;
+  margin: auto;
+}
+.board-grid > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container (min-width:680px) {
+  .board-grid.divided {
+    display: grid;
+    grid-template-columns: minmax(260px, 2fr) 3fr;
+    gap: 16px;
+    max-width: none;
+    align-items: start;
+  }
+}
+.board .binding {
+  padding: 10px 0;
+  border-top: 1px solid #eee;
+}
+.board .binding small {
+  display: block;
+  margin-top: 4px;
+}
+.board .board-message {
+  white-space: pre-wrap;
+  background: #f6f5f1;
+  color: #24231f;
+  padding: 10px 14px;
+  border-radius: 14px;
+}
+.board input {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #dedbd3;
+  border-radius: 16px;
+  margin: 6px 0;
+}
+.board-chat form input {
+  flex: 1;
+}
+.board-preview {
+  padding: 14px;
+  border-radius: 14px;
+  margin-top: 12px;
+}
+.board-transfer {
+  margin-top: 12px;
+}
+.local .phone .board {
+  padding: 12px;
+}
+.local .phone .board-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.local .worktabs {
+  flex-wrap: wrap;
+}

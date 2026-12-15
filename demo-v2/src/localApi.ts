@@ -45,6 +45,18 @@ export type Task = Scope & {
 }
 export type State = {
   chat: string
+  boardReceipts: Record<string, string>
+  board: { id: string; project: string; revision: number; messages: string[] }[]
+  workspaces: Record<
+    string,
+    {
+      device: string
+      workspace: string
+      folder: string
+      repo: string
+      branch: string
+    }[]
+  >
   experts: { id: string; template: Template }[]
   projects: Record<string, { name: string; sources: string[] }>
   preferences: Preference[]
@@ -131,6 +143,7 @@ export function useRead<T>(path: string, recipient = false) {
       if (n === generation.current) {
         set(value)
         report('已连接')
+        return value
       }
     } catch (e) {
       if (n !== generation.current) return
@@ -376,7 +389,7 @@ export function useOwner() {
     warn('')
     try {
       const reply = await api<{ target: string }>('/api/action', c, data.chat)
-      if (c.action !== 'import')
+      if (c.action !== 'import' && !c.action.startsWith('board_'))
         channel?.postMessage({
           kind: 'preference',
           chat: data.chat,
@@ -387,7 +400,14 @@ export function useOwner() {
       await refresh()
       return reply.target
     } catch (e) {
-      await refresh()
+      const latest = await refresh()
+      if (
+        !(e instanceof Refused) &&
+        c.action.startsWith('board_') &&
+        latest?.chat === data.chat &&
+        latest.boardReceipts[c.op] === c.thread
+      )
+        return String(c.thread)
       warn(
         e instanceof Refused ? e.message : '保存结果待核对，请先查看最新版本',
       )

@@ -1,3 +1,4 @@
+import { ProjectBoard } from './ProjectBoard'
 import { useState, useEffect } from 'react'
 import { FileText, Inbox, Share2, Terminal, ListChecks } from 'lucide-react'
 import {
@@ -313,6 +314,8 @@ export function Work({
   selected,
   select,
   back,
+  mobile,
+  manage,
   notifications = false,
   scope,
 }: {
@@ -320,9 +323,12 @@ export function Work({
   selected: string
   select: (key: string) => void
   back: (key: string) => void
+  mobile?: boolean
+  manage?: (c: Command) => Promise<string | undefined>
   notifications?: boolean
   scope?: Scope
 }) {
+  const [board, display] = useState(!!manage && location.hash === '#projects')
   const [sharing, filter] = useState(false)
   const list = ctx.data.tasks
     .filter(
@@ -342,10 +348,16 @@ export function Work({
     <div className="column">
       {!notifications && (
         <div className="worktabs">
+          {manage && (
+            <button aria-pressed={board} onClick={() => display(true)}>
+              项目与对话
+            </button>
+          )}
           <button
-            aria-pressed={!sharing}
+            aria-pressed={!board && !sharing}
             onClick={() => {
               filter(false)
+              display(false)
               select('')
             }}
           >
@@ -353,9 +365,10 @@ export function Work({
             任务与成果
           </button>
           <button
-            aria-pressed={sharing}
+            aria-pressed={!board && sharing}
             onClick={() => {
               filter(true)
+              display(false)
               select('')
             }}
           >
@@ -364,58 +377,73 @@ export function Work({
           </button>
         </div>
       )}
-      <div className="scroll">
-        <div className="reading">
-          {!list.length ? (
-            <div className="sheet empty">
-              <Inbox />
-              <h3 className="justify-center">
-                {notifications
-                  ? '暂无待处理事项'
-                  : sharing
-                    ? '暂无可分享的成果'
-                    : '暂无任务'}
-              </h3>
-            </div>
-          ) : (
-            <>
-              <div className="sheet">
-                <h3>
-                  {scope ? scope.project + ' · ' + scope.expert : '获准任务'}{' '}
-                  <small>{list.length} 项</small>
+      {board && manage ? (
+        <ProjectBoard
+          key={ctx.data.chat}
+          data={ctx.data}
+          mobile={!!mobile}
+          online={ctx.online}
+          manage={manage}
+          openTask={(key) => {
+            select(key)
+            filter(false)
+            display(false)
+          }}
+        />
+      ) : (
+        <div className="scroll">
+          <div className="reading">
+            {!list.length ? (
+              <div className="sheet empty">
+                <Inbox />
+                <h3 className="justify-center">
+                  {notifications
+                    ? '暂无待处理事项'
+                    : sharing
+                      ? '暂无可分享的成果'
+                      : '暂无任务'}
                 </h3>
-                {list.map((item) => (
-                  <button
-                    className="local-row"
-                    key={item.task_id}
-                    aria-pressed={item === t}
-                    onClick={() => select(item.task_id)}
-                  >
-                    <span>
-                      {item.project} / {item.expert} ·{' '}
-                      {ctx.data.messages
-                        .find((m) => m.task === item.task_id)
-                        ?.text.slice(0, 32)}{' '}
-                      · {item.task_id.slice(0, 6)}
-                    </span>
-                    <span className="shrink-0">{labels[item.state]}</span>
-                  </button>
-                ))}
               </div>
-              {t ? (
-                <Detail
-                  key={t.task_id}
-                  ctx={ctx}
-                  t={t}
-                  back={() => back(t.task_id)}
-                />
-              ) : (
-                <p>任务不可用</p>
-              )}
-            </>
-          )}
+            ) : (
+              <>
+                <div className="sheet">
+                  <h3>
+                    {scope ? scope.project + ' · ' + scope.expert : '获准任务'}{' '}
+                    <small>{list.length} 项</small>
+                  </h3>
+                  {list.map((item) => (
+                    <button
+                      className="local-row"
+                      key={item.task_id}
+                      aria-pressed={item === t}
+                      onClick={() => select(item.task_id)}
+                    >
+                      <span>
+                        {item.project} / {item.expert} ·{' '}
+                        {ctx.data.messages
+                          .find((m) => m.task === item.task_id)
+                          ?.text.slice(0, 32)}{' '}
+                        · {item.task_id.slice(0, 6)}
+                      </span>
+                      <span className="shrink-0">{labels[item.state]}</span>
+                    </button>
+                  ))}
+                </div>
+                {t ? (
+                  <Detail
+                    key={t.task_id}
+                    ctx={ctx}
+                    t={t}
+                    back={() => back(t.task_id)}
+                  />
+                ) : (
+                  <p>任务不可用</p>
+                )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

@@ -6,6 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 from threading import RLock
 
+from . import workbench
 from .delegation import Intent, IntentConflict
 from .experts import ACTIONS, PROJECTS, Experts, preferred_source
 from .store import Principal, Store
@@ -15,7 +16,7 @@ OWNER = Principal("local", "user-a")
 RECIPIENT = Principal("local", "user-b")
 WRITE = ("d1", "写入一次", "合成设备的摘要副本")
 FIELDS = {
-    **ACTIONS,
+    **ACTIONS, **workbench.ACTIONS,
     "message": "text", "delegate": "text mode", "preview": "task",
     "approve": "task request expires", "reject": "task request", "cancel": "task",
     "share": "task preview expires", "unshare": "share",
@@ -41,6 +42,8 @@ class Local:
         self.inbox = self.store.inbox(RECIPIENT)
         self.executor = CountingExecutor(directory / "effects.sqlite")
         self.executor.initialize()
+        with self.store._transaction(write=True) as db:
+            workbench.initialize(db)
 
     def _message(self, op, text, mode, project="p1", expert="e1", revision=0, thread="main"):
         # One commit binds the original PA message to the unique accepted task.
@@ -118,6 +121,9 @@ class Local:
                 raise ValueError
         op, task = data["op"], data.get("task")
         with self.lock:
+            if action in workbench.ACTIONS:
+                with self.store._transaction(write=True) as db:
+                    return workbench.change(db, self.chat.chat_id, data)
             if action in ACTIONS:
                 return self.experts.command(data)
             if action in ("message", "delegate"):
@@ -233,6 +239,10 @@ class Local:
                      for t in project.tasks() if t.task_id in positions]
             tasks.sort(key=lambda t: positions[t["task_id"]])
             return dict(messages=messages, tasks=tasks, shares=shares,
+                        boardReceipts=dict(db.execute(
+                            "SELECT op,thread FROM board_changes WHERE chat_id=?", (self.chat.chat_id,))),
+                        board=workbench.snapshot(db, self.chat.chat_id),
+                        workspaces=workbench.WORKSPACES,
                         projects={key: dict(name=p["name"], sources=list(p["sources"]))
                                   for key, p in PROJECTS.items()},
                         sources={k: v for p in PROJECTS.values() for k, v in p["sources"].items()},

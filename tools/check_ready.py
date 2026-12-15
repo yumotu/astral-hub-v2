@@ -21,7 +21,7 @@ def require(condition, message):
 def check_docs():
     docs = [ROOT / n for n in ("README.md", "AGENTS.md", "docs/product.md", "docs/legacy.md",
                               "docs/architecture.md", "docs/plan.md", "docs/acceptance.md",
-                              "docs/t05.md", "docs/t06.md")]
+                              "docs/t05.md", "docs/t06.md", "docs/t07.md")]
     docs.extend(sorted(SKILL.rglob("*.md")))
     docs.append(CLOSEOUT / "SKILL.md")
     links = 0
