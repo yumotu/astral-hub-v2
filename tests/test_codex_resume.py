@@ -41,14 +41,29 @@ class ResumeChecks(unittest.TestCase):
                 }
             )
 
-    def read(self, first_cursor="next", last_cursor=None):
+    def read(self, first_cursor="next", last_cursor=None, **kwargs):
         rpc = Mock()
         rpc.call.side_effect = [
             self.meta,
             {"data": self.turns[:1], "nextCursor": first_cursor},
             {"data": self.turns[1:], "nextCursor": last_cursor},
         ]
-        return read_thread(rpc, "a", Path("/sample"), [FIRST, BRIDGE])
+        return read_thread(rpc, "a", Path("/sample"), [FIRST, BRIDGE], **kwargs)
+
+    def test_tracked_turn_checks_each_command_and_original_receipt(self):
+        command = {"type": "commandExecution", "id": "c", "status": "completed", "exitCode": 0}
+        items = self.turns[1]["items"]
+        items.insert(1, command)
+        self.read(operations={1: OPERATION})
+        for operations in (None, {1: "different"}):
+            with self.assertRaises(ProbeError):
+                self.read(operations=operations)
+        for change in ({"status": "inProgress"}, {"exitCode": 1}, {"type": "agentMessage"}):
+            with patch.dict(command, change), self.assertRaises(ProbeError):
+                self.read(operations={1: OPERATION})
+        items.insert(1, command)
+        with self.assertRaises(ProbeError):
+            self.read(operations={1: OPERATION})
 
     def test_native_identity_and_time_are_retained(self):
         self.assertEqual(self.read(), (("a", 10, "a"), [("0", 10), ("1", 11)]))

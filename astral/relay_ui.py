@@ -5,13 +5,16 @@ import json
 import multiprocessing
 import re
 import signal
+import sqlite3
+import sys
 import tempfile
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .local_ui import Handler
-from .relay import DEVICES, Relay
+from .relay import DEVICES, HEARTBEAT, Relay
 
 DIST = Path(__file__).resolve().parents[1] / "demo-v2/dist/devices"
 
@@ -40,10 +43,17 @@ class DeviceHandler(Handler):
                     state = relay.action(device, actor, body)
                 except ValueError as exc:
                     return self.respond({"error": str(exc)}, 409)
-                return self.respond({"accepted": True, "state": state})
+                key = "link" if body["action"] == "pair" else "state"
+                return self.respond({"accepted": True, key: state})
             q = parse_qs(url.query)
             return self.respond(
-                relay.sync(device, actor, int(q.get("since", ["0"])[0]), link=q.get("link", [""])[0])
+                relay.sync(
+                    device,
+                    actor,
+                    int(q.get("since", ["0"])[0]),
+                    link=self.headers.get("X-P3-Link", ""),
+                    pending=self.headers.get("X-P3-Pending", ""),
+                )
             )
         if self.command == "GET":
             if url.path in ("/", "/devices.html"):
@@ -57,33 +67,54 @@ class DeviceHandler(Handler):
 def worker(root, device, stop):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     relay = Relay(root)
-    while not stop.is_set():
+    while not stop.value:
         try:
             relay.tick(device)
-        except Exception as exc:
-            print(f"[relay worker:{device}] {type(exc).__name__}: {exc}", flush=True)
-        stop.wait(0.35)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            print(f"[relay worker:{device}] {type(exc).__name__}", file=sys.stderr, flush=True)
+        time.sleep(0.35)
+
+
+class DeviceServer(ThreadingHTTPServer):
+    def start_workers(self, root, ctx, stop):
+        self.workers = {}
+        self.restart_after = {}
+        self.root, self.ctx, self.stop = root, ctx, stop
+        self.service_actions()
+
+    def service_actions(self):
+        # Replace a dead local process, never a live but slow one. A new
+        # worker can only claim queued jobs, not dispatched unknown ones.
+        now = time.monotonic()
+        for device in DEVICES:
+            proc = self.workers.get(device)
+            if proc is not None:
+                if proc.is_alive() or now < self.restart_after[device]:
+                    continue
+                proc.join()
+                print(f"[relay worker:{device}] exited {proc.exitcode}", file=sys.stderr)
+            proc = self.ctx.Process(target=worker, args=(self.root, device, self.stop))
+            proc.start()
+            self.workers[device] = proc
+            self.restart_after[device] = now + HEARTBEAT
 
 
 def serve(root, port):
     ctx = multiprocessing.get_context("spawn")
-    stop = ctx.Event()
-    with ThreadingHTTPServer(("127.0.0.1", port), DeviceHandler) as server:
+    # A killed worker must not leave a shared condition lock behind.
+    stop = ctx.RawValue("b", 0)
+    with DeviceServer(("127.0.0.1", port), DeviceHandler) as server:
         server.relay = Relay(root)
         server.relay.setup()
-        workers = []
         try:
-            for device in DEVICES:
-                proc = ctx.Process(target=worker, args=(root, device, stop))
-                proc.start()
-                workers.append(proc)
+            server.start_workers(root, ctx, stop)
             print(f"http://127.0.0.1:{server.server_port}/", flush=True)
             server.serve_forever(0.2)
         except KeyboardInterrupt:
             pass
         finally:
-            stop.set()
-            for proc in workers:
+            stop.value = 1
+            for proc in server.workers.values():
                 proc.join(4)
                 if proc.is_alive():
                     proc.terminate()

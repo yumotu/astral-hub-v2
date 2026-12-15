@@ -49,11 +49,17 @@ def identity(thread, expected_id, work):
     return thread["id"], thread["createdAt"], thread["sessionId"]
 
 
-def read_thread(client, thread_id, work, pairs):
+def read_thread(client, thread_id, work, pairs, *, operations=None):
+    key, turns, _ = read_history(client, thread_id, work, pairs, operations=operations)
+    return key, turns
+
+
+def read_history(client, thread_id, work, pairs, *, operations=None):
     """Read only the fixed ID. One turn per page exercises the continuation cursor."""
     meta = client.call("thread/read", threadId=thread_id)["thread"]
     key = identity(meta, thread_id, work)
     turns = []
+    receipts = {}
     cursor = None
     for prompt, answer in pairs:
         page = client.call(
@@ -70,11 +76,36 @@ def read_thread(client, thread_id, work, pairs):
             turn["status"] == "completed" and turn["itemsView"] == "full" and not turn.get("error"),
             "Incomplete native turn",
         )
+        items = turn["items"]
         require(
-            [i["type"] for i in turn["items"]] == ["userMessage", "agentMessage"],
-            "Unexpected message count or item type",
+            len(items) >= 2
+            and items[0].get("type") == "userMessage"
+            and items[-1].get("type") == "agentMessage",
+            "Missing or reordered native messages",
         )
-        user, agent = turn["items"]
+        user, agent = items[0], items[-1]
+        operation = (operations or {}).get(len(turns))
+        if operation:
+            require(user.get("clientId") == operation, "Incorrect operation receipt")
+            require(operation not in receipts, "Duplicate operation receipt")
+            receipts[operation] = agent["text"]
+        # Only an explicitly tracked adapter turn can contain command results.
+        commands = items[1:-1]
+        require(
+            not commands
+            or (
+                operation
+                and all(
+                    i.get("type") == "commandExecution"
+                    and i.get("id")
+                    and i.get("status") == "completed"
+                    and i.get("exitCode") == 0
+                    for i in commands
+                )
+                and len({i["id"] for i in commands}) == len(commands)
+            ),
+            "Unexpected or incomplete command result",
+        )
         require(
             [i.get("text") for i in user["content"]] == [prompt] and agent["text"] == answer,
             "Native message missing, repeated or out of order",
@@ -91,7 +122,8 @@ def read_thread(client, thread_id, work, pairs):
         cursor = page.get("nextCursor")
         require(bool(cursor) == (len(turns) < len(pairs)), "Truncated or extra history")
     require(len({t[0] for t in turns}) == len(turns), "Duplicate turn ID")
-    return key, turns
+    require(len(receipts) == len(operations or {}), "Missing operation receipt")
+    return key, turns, receipts
 
 
 def run():

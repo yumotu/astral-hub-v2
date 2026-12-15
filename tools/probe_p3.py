@@ -7,7 +7,7 @@ from pathlib import Path
 from astral.relay import ANSWER, FIRST, HOST, PHONE, SUMMARY, Relay, uid
 from tools.codex_fixture import app_server, isolated_codex, require
 from tools.probe_codex_controls import VERSION, Controls, expect_blocked
-from tools.probe_codex_resume import CONTROL, TITLE, native, read_thread
+from tools.probe_codex_resume import CONTROL, TITLE, native, read_history, read_thread
 
 SECOND = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
 MOBILE = ("请从手机继续核对差异", ANSWER)
@@ -47,12 +47,12 @@ def run():
         link.tick("mac")
 
         def read():
-            return link.sync("mac", PHONE)
+            return link.sync("mac", PHONE, link=binding)
 
         def act(actor, action, **data):
-            link.action("mac", actor, {"action": action, "workspace": "p1-mac", **data})
+            return link.action("mac", actor, {"action": action, "workspace": "p1-mac", **data})
 
-        act(PHONE, "pair")
+        binding = act(PHONE, "pair")
         act(HOST, "confirm", ticket=read()["ticket"]["id"], readonly=False, allowCopy=True)
         view = read()
         grant = view["grant"]["id"]
@@ -77,16 +77,11 @@ def run():
                 client.wait(lambda packet: client.terminal(packet, "completed"))
             lab.verified()
             with app_server(lab, main, other) as reader:
-                meta, turns = read_thread(reader, main, lab.work, [FIRST, MOBILE])
-                require(meta == key and turns[:1] == initial, "Mobile append changed original")
-                page = reader.call(
-                    "thread/turns/list", threadId=main, itemsView="full", sortDirection="desc", limit=1
+                meta, turns, receipts = read_history(
+                    reader, main, lab.work, [FIRST, MOBILE], operations={1: op}
                 )
-                items = page["data"][0]["items"]
-                user = next((i for i in items if i.get("type") == "userMessage"), None)
-                answer = next((i for i in reversed(items) if i.get("type") == "agentMessage"), None)
-                require(user and answer and user.get("clientId") == op, "Incorrect native receipt")
-                return answer["text"]
+                require(meta == key and turns[:1] == initial, "Mobile append changed original")
+                return receipts[op]
 
         link.execute("mac", op, deliver)
         # Lose the relay ACK and reconstruct it from the committed device receipt.
@@ -121,7 +116,9 @@ def run():
             "Copy confused with original",
         )
         with app_server(lab, main, other) as final:
-            last, turns = read_thread(final, main, lab.work, [FIRST, MOBILE, DESKTOP])
+            last, turns = read_thread(
+                final, main, lab.work, [FIRST, MOBILE, DESKTOP], operations={1: op}
+            )
             require(
                 last == key
                 and turns[:1] == initial

@@ -1,6 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest import TestCase
+from unittest.mock import Mock, patch
 
 from astral.relay import (
     GRANT_TTL,
@@ -12,6 +14,7 @@ from astral.relay import (
     SUMMARY,
     Relay,
 )
+from astral.relay_ui import DeviceServer, worker
 
 
 class RelayTest(TestCase):
@@ -20,6 +23,7 @@ class RelayTest(TestCase):
         self.addCleanup(tmp.cleanup)
         self.now = 5000
         self.root = tmp.name
+        self.links = {}
         self.open()
         self.db.setup()
         for device in ("mac", "win"):
@@ -29,10 +33,17 @@ class RelayTest(TestCase):
         self.db = Relay(self.root, lambda: self.now)
 
     def view(self, device="mac", actor=PHONE, **kw):
+        if actor == PHONE:
+            kw.setdefault("link", self.links.get(device, ""))
         return self.db.sync(device, actor, **kw)
 
     def send(self, action, *, device="mac", actor=PHONE, **params):
-        self.db.action(device, actor, {"workspace": "p1-" + device, "action": action, **params})
+        result = self.db.action(
+            device, actor, {"workspace": "p1-" + device, "action": action, **params}
+        )
+        if action == "pair":
+            self.links[device] = result
+        return result
 
     def pair(self, device="mac", readonly=False, copy=False):
         self.send("pair", device=device)
@@ -176,6 +187,14 @@ class RelayTest(TestCase):
         self.send("revoke", **b)
         self.pair()
         self.assertFalse(self.view()["copies"])
+        self.open()
+        (retained,) = self.view(actor=HOST)["copies"]
+        self.assertEqual(retained, copy)
+        self.assertEqual(
+            (retained["owner"], retained["sourceDevice"], retained["sourceWorkspace"]),
+            ("user-a", "mac", "p1-mac"),
+        )
+        self.assertFalse(self.view("win", HOST)["copies"])
 
     def test_offline_expiry_and_last_confirmed_position(self):
         b = self.pair()
@@ -302,3 +321,153 @@ class RelayTest(TestCase):
         # New grant cannot query an old grant's operation
         with self.assertRaises(ValueError):
             self.send("query", **{**b2, "op": "one"})
+
+    def test_unpaired_poll_cannot_adopt_another_pair_after_revocation(self):
+        first = self.pair()
+        self.send("revoke", actor=HOST, **first)
+        self.send("pair")
+        ticket = self.view()["ticket"]
+        self.assertIsNone(self.view(link="")["ticket"])
+        self.assertIsNone(self.view(link=first["grant"])["ticket"])
+        self.send("confirm", actor=HOST, ticket=ticket["id"], readonly=False)
+        for link in (first["grant"], "", None):
+            denied = self.view(link=link)
+            self.assertFalse(denied["available"])
+            self.assertIsNone(denied["grant"])
+            self.assertNotIn("messages", denied)
+        self.assertTrue(self.view()["available"])
+
+    def test_manual_audit_never_overrides_a_committed_receipt(self):
+        b = self.pair()
+        self.send("send", **b, text="sent")
+        self.now += 2
+        self.db.claim("mac")
+        self.db.execute("mac", "one")
+        self.open()
+        state = self.send("resolve_unknown", actor=HOST, **b, outcome="audited_absent")
+        self.assertEqual(state, "done")
+        self.db.tick("mac")
+        self.assertEqual([m["text"] for m in self.view()["messages"][1:]], ["sent"])
+
+    def test_live_execution_cannot_be_archived_or_reconciled(self):
+        b = self.pair()
+        self.send("send", **b, text="slow")
+        self.now += 2
+        self.db.claim("mac")
+        started, release = Event(), Event()
+
+        def slow(_):
+            started.set()
+            self.assertTrue(release.wait(5))
+            return "returned"
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(self.db.execute, "mac", "one", slow)
+            try:
+                self.assertTrue(started.wait(2))
+                self.open()
+                with self.assertRaises(ValueError):
+                    self.send("resolve_unknown", actor=HOST, **b, outcome="audited_absent")
+                self.db.tick("mac", reconcile=lambda _: self.fail("live execution"))
+                self.assertEqual(self.view()["current"], "one")
+            finally:
+                release.set()
+            future.result()
+        self.db.tick("mac")
+        self.assertEqual(self.view()["messages"][-1]["reply"], "returned")
+
+    def test_reconcile_reads_outside_writer_and_requires_a_reply_for_success(self):
+        b = self.pair()
+        self.send("send", **b, text="missing")
+        self.now += 2
+        self.db.claim("mac")
+        with self.assertRaises(ConnectionError):
+            self.db.execute("mac", "one", lambda _: (_ for _ in ()).throw(ConnectionError()))
+
+        def check(job):
+            self.db.tick("win")
+            self.assertEqual(self.view()["current"], job["id"])
+            return {"status": "done"}
+
+        self.db.tick("mac", reconcile=check)
+        self.assertEqual(self.view()["current"], "one")
+        self.db.tick("mac", reconcile=lambda _: {"status": "done", "reply": "confirmed"})
+        self.assertEqual(self.view()["messages"][-1]["reply"], "confirmed")
+
+    def test_lookup_beyond_window_returns_only_own_operation_without_sealing(self):
+        b = self.pair()
+        for i in range(14):
+            self.note({**b, "op": str(i)})
+            self.send("reject", **{**b, "op": str(i)})
+        view = self.view(pending="0")
+        self.assertEqual(len(view["jobs"]), 12)
+        self.assertEqual(view["pendingJob"]["state"], "rejected")
+        self.assertIsNone(self.view(pending="later")["pendingJob"])
+        self.note({**b, "op": "later"})
+        self.send("revoke", **b)
+        self.pair()
+        self.assertIsNone(self.view(pending="0")["pendingJob"])
+
+    def test_wal_poll_during_writer_and_concurrent_ticks(self):
+        b = self.pair()
+        with self.db.transaction() as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            self.assertTrue(self.view()["available"])
+        self.send("send", **b, text="once")
+        self.now += 2
+
+        def poll(i):
+            for _ in range(4):
+                self.db.tick("mac" if i % 2 else "win")
+                self.send("send", **b, text="once")
+                self.view()
+
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            list(pool.map(poll, range(10)))
+        self.assertEqual(len(self.view()["messages"]), 2)
+
+    def test_worker_keeps_heartbeat_after_failed_dispatch_without_retrying(self):
+        b = self.pair()
+        self.send("send", **b, text="once")
+        self.now += 2
+        stop = Mock(value=0)
+        dispatch = self.db.execute
+
+        def fail(device, op):
+            dispatch(device, op, lambda _: (_ for _ in ()).throw(ConnectionError()))
+
+        def advance(_):
+            if self.now == 5002:
+                self.now += HEARTBEAT + 1
+            else:
+                stop.value = 1
+
+        with (
+            patch("astral.relay_ui.signal.signal"),
+            patch("astral.relay_ui.Relay", return_value=self.db),
+            patch("astral.relay_ui.time.sleep", side_effect=advance),
+            patch("sys.stderr"),
+            patch.object(self.db, "execute", side_effect=fail) as invoke,
+        ):
+            worker(self.root, "mac", stop)
+        invoke.assert_called_once_with("mac", "one")
+        self.assertTrue(self.view()["online"])
+        self.assertEqual(self.view()["jobs"][0]["state"], "unknown")
+
+    def test_supervisor_replaces_only_a_dead_worker_after_backoff(self):
+        ctx = Mock()
+        first, second, replacement = Mock(), Mock(), Mock()
+        ctx.Process.side_effect = [first, second, replacement]
+        server = DeviceServer.__new__(DeviceServer)
+        with (
+            patch("astral.relay_ui.time.monotonic", side_effect=[0, 1, HEARTBEAT]),
+            patch("sys.stderr"),
+        ):
+            server.start_workers(self.root, ctx, Mock())
+            first.is_alive.return_value = False
+            server.service_actions()
+            self.assertIs(server.workers["mac"], first)
+            server.service_actions()
+        self.assertEqual(server.workers, {"mac": replacement, "win": second})
+        first.join.assert_called_once()
+        replacement.start.assert_called_once()

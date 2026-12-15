@@ -65,6 +65,7 @@ type View = {
   }[]
   current?: string
   jobs?: Job[]
+  pendingJob?: Job
   events?: Entry[]
   mode?: string
 }
@@ -77,6 +78,10 @@ const states: Record<string, string> = {
   rejected: '已拒绝',
   done: '设备已确认',
   cancelled: '已撤回',
+  aborted: '原设备确认未执行',
+  applied_interrupted: '命令已执行，轮次中断',
+  audited_applied: '原端人工确认已执行',
+  audited_absent: '原端人工确认未执行',
 }
 const time = (n: number) =>
   n ? new Date(n * 1000).toLocaleTimeString('zh-CN', { hour12: false }) : '暂无'
@@ -97,6 +102,15 @@ function Workbench({ device }: { device: Device }) {
   const [preview, show] = useState('')
   const [copy, allow] = useState(false)
   const [ask, confirm] = useState(false)
+  const [audit, setAudit] = useState('')
+  const linkKey = 'p3.link.' + path
+  // A reopened controller may recover its own pairing. An existing tab
+  // must never follow a later pairing from another tab during a refresh.
+  const link = useRef(
+    phone
+      ? (sessionStorage.getItem(linkKey) ?? localStorage.getItem(linkKey) ?? '')
+      : '',
+  )
   const pendingKey = 'p3.pending.' + path
   const [pending, mark] = useState(sessionStorage.getItem(pendingKey) || '')
   const list = useRef<HTMLDivElement>(null)
@@ -118,15 +132,16 @@ function Workbench({ device }: { device: Device }) {
     if (document.hidden) return
     const g = ++generation.current
     const previous = cursor.current
+    const binding = link.current
     try {
-      const response = await fetch(
-        path +
-          '?since=' +
-          (previous?.seq ?? 0) +
-          '&link=' +
-          (previous?.grant?.id ?? ''),
-        { signal: AbortSignal.timeout(3500), cache: 'no-store' },
-      )
+      const response = await fetch(path + '?since=' + (previous?.seq ?? 0), {
+        headers: {
+          'X-P3-Link': binding,
+          'X-P3-Pending': sessionStorage.getItem(pendingKey) || '',
+        },
+        signal: AbortSignal.timeout(3500),
+        cache: 'no-store',
+      })
       if (!response.ok) throw Error()
       const next: View = await response.json()
       if (g !== generation.current || next.device !== device) return
@@ -135,6 +150,8 @@ function Workbench({ device }: { device: Device }) {
         (next.seq === highWater.current.seq && next.now < highWater.current.now)
       )
         return
+      if (phone && next.available && (!binding || next.grant?.id !== binding))
+        throw Error()
       if (next.mode === 'delta') {
         const events = next.events || []
         if (
@@ -148,6 +165,12 @@ function Workbench({ device }: { device: Device }) {
         next.events = [...(previous.events || []), ...events].slice(-16)
       }
       highWater.current = { seq: next.seq, now: next.now }
+      if (phone && binding && !next.available && !next.ticket) {
+        link.current = ''
+        sessionStorage.setItem(linkKey, '')
+        if (localStorage.getItem(linkKey) === binding)
+          localStorage.removeItem(linkKey)
+      }
       cursor.current = next
       setView(next)
       disconnect(false)
@@ -162,15 +185,14 @@ function Workbench({ device }: { device: Device }) {
         report('连接已变更，旧操作请到原端核对。')
         return
       }
-      if (
-        op &&
-        (next.jobs?.some((j) => j.id === op) ||
-          next.copies?.some((c) => c.op === op))
-      ) {
+      const matched =
+        next.pendingJob?.id === op
+          ? next.pendingJob
+          : next.jobs?.find((j) => j.id === op)
+      if (op && (matched || next.copies?.some((c) => c.op === op))) {
         remember('')
-        const sent = next.jobs?.find((j) => j.id === op && j.kind === 'send')
-        if (sent)
-          write((current) => (current.trim() === sent.text ? '' : current))
+        if (matched?.kind === 'send')
+          write((current) => (current.trim() === matched.text ? '' : current))
         report('')
       }
     } catch {
@@ -178,6 +200,7 @@ function Workbench({ device }: { device: Device }) {
     }
   }
   useEffect(() => {
+    if (phone) sessionStorage.setItem(linkKey, link.current)
     let running = false
     function tick() {
       if (!running) {
@@ -194,6 +217,7 @@ function Workbench({ device }: { device: Device }) {
       disconnect(true)
       show('')
       confirm(false)
+      setAudit('')
       if (!document.hidden) void refresh()
     }
     tick()
@@ -250,11 +274,30 @@ function Workbench({ device }: { device: Device }) {
           ...data,
         }),
       })
-      const result = await response.json()
+      // A timeout or transport error can still mean the operation was admitted.
+      const denied = [400, 403, 409].includes(response.status)
+      if (tracks && denied) remember('')
+      const result = denied
+        ? await response.json().catch(() => ({}))
+        : await response.json()
       if (!response.ok) {
-        if (tracks && response.status >= 400 && response.status < 500) remember('')
-        report(result.error || '操作未受理')
+        report(
+          result.error ||
+            (denied ? '操作未受理' : '未确认受理结果，请核对原操作。'),
+        )
       } else {
+        if (phone && kind === 'pair') {
+          if (!result.link) throw Error()
+          link.current = result.link
+          sessionStorage.setItem(linkKey, result.link)
+          localStorage.setItem(linkKey, result.link)
+          cursor.current = undefined
+        }
+        if (kind === 'query' && result.state === 'unknown') {
+          if (phone) report('暂无设备回执，请在原端核对。')
+          else setAudit(op)
+        }
+        if (kind === 'resolve_unknown') setAudit('')
         if (kind === 'locate') {
           remember('')
           report(
@@ -604,14 +647,15 @@ function Workbench({ device }: { device: Device }) {
                     {states[latest.state]} · {latest.id.slice(0, 8)} ·{' '}
                     {time(latest.updated)}
                   </span>
-                  {job?.state === 'unknown' && (
-                    <button
-                      disabled={locked}
-                      onClick={() => action('query', { op: job.id })}
-                    >
-                      核对原操作
-                    </button>
-                  )}
+                  {job?.state === 'unknown' &&
+                    (!phone || job.grant === grant?.id) && (
+                      <button
+                        disabled={locked}
+                        onClick={() => action('query', { op: job.id })}
+                      >
+                        核对原操作
+                      </button>
+                    )}
                   {job?.state === 'queued' &&
                     phone &&
                     job.grant === grant?.id && (
@@ -624,6 +668,45 @@ function Workbench({ device }: { device: Device }) {
                       </button>
                     )}
                 </div>
+              )}
+              {!phone && job?.state === 'unknown' && audit === job.id && (
+                <section className="card">
+                  <h3>核对原设备记录</h3>
+                  <p>
+                    {job.text} · {job.id}
+                  </p>
+                  <p>
+                    请先核实执行结果。确认后将释放队列，不会重发或补写正文。
+                  </p>
+                  <div className="row">
+                    <button
+                      disabled={locked}
+                      onClick={() =>
+                        action('resolve_unknown', {
+                          op: job.id,
+                          outcome: 'audited_applied',
+                        })
+                      }
+                    >
+                      确认已执行
+                    </button>
+                    <button
+                      className="soft"
+                      disabled={locked}
+                      onClick={() =>
+                        action('resolve_unknown', {
+                          op: job.id,
+                          outcome: 'audited_absent',
+                        })
+                      }
+                    >
+                      确认未执行
+                    </button>
+                    <button className="soft" onClick={() => setAudit('')}>
+                      继续等待
+                    </button>
+                  </div>
+                </section>
               )}
               {phone && grant?.readonly ? (
                 <div className="bar">
